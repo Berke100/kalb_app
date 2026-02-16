@@ -1,0 +1,60 @@
+name: kalb_app # 🛠️ 'flutter_application_1' yerine projenin adını yazmak daha profesyoneldir
+description: "Kalb - Kampüs İş ve Yardımlaşma Uygulaması"
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  # --- Firebase & Auth ---
+  firebase_core: ^3.10.1
+  firebase_auth: ^5.5.1
+  cloud_firestore: ^5.6.3
+  firebase_storage: ^12.4.10
+  
+  # --- State Management & UI ---
+  provider: ^6.1.2
+  intl: ^0.19.0
+  image_picker: ^1.1.2
+  cupertino_icons: ^1.0.6 # Standart ikon desteği için eklendi
+  
+  # --- Maps & Location ---
+  google_maps_flutter: ^2.9.0
+  geolocator: ^14.0.2
+  
+  # --- Utils ---
+  change_app_package_name: ^1.5.0
+  url_launcher: ^6.3.2
+  
+  # --- Ödeme Entegrasyonu ---
+  webview_flutter: ^4.10.0
+  http: ^1.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.1
+  flutter_launcher_icons: ^0.13.1 # ✅ İkon paketi sabitlendi
+
+# ✅ Uygulama İkonları Yapılandırması
+# Not: Adaptive ikonlar Android 8.0+ cihazlarda logonun yuvarlak/kare çerçeveye tam oturmasını sağlar.
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/k.png"
+  min_sdk_android: 21 
+  adaptive_icon_background: "#000000" # Kalb siyahı
+  adaptive_icon_foreground: "assets/images/k.png" # İçindeki logo
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    # 📁 Tüm image dosyalarını tek seferde tanımlamak en sağlıklısıdır
+    - assets/images/
+    # Eğer assets/icons/ gibi başka klasörlerin varsa buraya eklemeyi unutma
