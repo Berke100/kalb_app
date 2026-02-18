@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'login_page.dart';
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key});
@@ -9,58 +8,52 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  final PageController _controller = PageController();
-  int _currentPage = 0;
+  int currentIndex = 0;
 
-  final List<Map<String, String>> _data = [
-    {"t": "HIZLI İŞ", "d": "Kampüs içindeki ilanlara anında ulaşın ve başvurunuzu yapın."},
-    {"t": "GÜVENLİ ÖDEME", "d": "İş bittiği an ödemeniz KALB cüzdanınıza yansısın."},
-    {"t": "NET İLETİŞİM", "d": "İşverenlerle doğrudan mesajlaşın, detayları netleştirin."},
+  final List<Map<String, String>> onboardingData = [
+    {
+      "title": "KAMPÜSTE İŞİNİ BUL",
+      "desc": "Ders aralarında veya hafta sonlarında sana en uygun part-time işlere anında başvur.",
+      "icon": "🏫"
+    },
+    {
+      "title": "GÜVENLİ ÖDEME SİSTEMİ",
+      "desc": "İşin bittiğinde ödemen anında cüzdanına yansısın. Paran her zaman Kalb güvencesinde.",
+      "icon": "🛡️"
+    },
+    {
+      "title": "KARİYERİNE BAŞLA",
+      "desc": "İşverenlerden aldığın puanlarla profilini güçlendir, gelecekteki kariyerin için referans biriktir.",
+      "icon": "🚀"
+    }
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white, // Saf beyaz
-      body: Stack(
+      backgroundColor: Colors.white,
+      body: Column(
         children: [
-          PageView.builder(
-            controller: _controller,
-            onPageChanged: (i) => setState(() => _currentPage = i),
-            itemCount: _data.length,
-            itemBuilder: (context, i) => _buildPage(_data[i]),
+          Expanded(
+            flex: 3,
+            child: PageView.builder(
+              onPageChanged: (value) => setState(() => currentIndex = value),
+              itemCount: onboardingData.length,
+              itemBuilder: (context, index) => _buildPageContent(index),
+            ),
           ),
-          Positioned(
-            bottom: 60,
-            left: 32,
-            right: 32,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                // Sayfa İndikatörü - Minimalist Noktalar
-                Row(
-                  children: List.generate(_data.length, (i) => _buildDot(i)),
-                ),
-                // İleri / Başla Butonu - Tam Siyah
-                ElevatedButton(
-                  onPressed: () {
-                    if (_currentPage == _data.length - 1) {
-                      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginPage()));
-                    } else {
-                      _controller.nextPage(duration: const Duration(milliseconds: 300), curve: Curves.ease);
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.black,
-                    shape: const CircleBorder(),
-                    padding: const EdgeInsets.all(20),
-                  ),
-                  child: Icon(
-                    _currentPage == _data.length - 1 ? Icons.check : Icons.arrow_forward,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
+          Expanded(
+            flex: 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Column(
+                children: [
+                  _buildDotsIndicator(),
+                  const Spacer(),
+                  _buildActionButton(context),
+                  const SizedBox(height: 48),
+                ],
+              ),
             ),
           ),
         ],
@@ -68,31 +61,65 @@ class _OnboardingPageState extends State<OnboardingPage> {
     );
   }
 
-  Widget _buildPage(Map<String, String> item) {
+  Widget _buildPageContent(int index) {
     return Padding(
       padding: const EdgeInsets.all(40),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.blur_on, size: 80, color: Colors.black), // Minimalist sembol
+          Text(onboardingData[index]["icon"]!, style: const TextStyle(fontSize: 80)),
           const SizedBox(height: 40),
-          Text(item["t"]!, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1)),
+          Text(
+            onboardingData[index]["title"]!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: -1),
+          ),
           const SizedBox(height: 16),
-          Text(item["d"]!, style: const TextStyle(fontSize: 16, color: Colors.grey, height: 1.5)),
+          Text(
+            onboardingData[index]["desc"]!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.grey, fontSize: 14, height: 1.5),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildDot(int index) {
-    return Container(
-      margin: const EdgeInsets.only(right: 8),
-      height: 4,
-      width: _currentPage == index ? 24 : 8,
-      decoration: BoxDecoration(
-        color: _currentPage == index ? Colors.black : Colors.grey.shade300,
-        borderRadius: BorderRadius.circular(2),
+  Widget _buildDotsIndicator() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(
+        onboardingData.length,
+        (index) => Container(
+          height: 6,
+          width: currentIndex == index ? 24 : 6,
+          margin: const EdgeInsets.only(right: 5),
+          decoration: BoxDecoration(
+            color: currentIndex == index ? Colors.black : Colors.grey.shade300,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionButton(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton(
+        onPressed: () {
+          // Giriş sayfasına yönlendir
+        },
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.black,
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          elevation: 0,
+        ),
+        child: Text(
+          currentIndex == onboardingData.length - 1 ? "HAYDİ BAŞLAYALIM" : "SONRAKİ",
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1, color: Colors.white),
+        ),
       ),
     );
   }

@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
-import '../../../models/job.dart';
 import '../../../providers/job_provider.dart';
 import '../../widgets/kalb_dialog.dart';
-import '../home/chat_page.dart';
+import '../chat/chat_page.dart';
 
 class EmployerApplicationsPage extends StatelessWidget {
   final String jobId;
@@ -30,12 +29,12 @@ class EmployerApplicationsPage extends StatelessWidget {
         title: Column(
           children: const [
             Text(
-              "BAŞVURULAR", 
+              "BAŞVURU YÖNETİMİ", 
               style: TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.2)
             ),
             SizedBox(height: 2),
             Text(
-              "Adayları Değerlendir", 
+              "Adayları Değerlendir ve Onayla", 
               style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.w500)
             ),
           ],
@@ -47,11 +46,10 @@ class EmployerApplicationsPage extends StatelessWidget {
         ),
       ),
       body: StreamBuilder<QuerySnapshot>(
-        // 📡 Bu ilana (jobId) gelen tüm başvuruları canlı dinle
         stream: FirebaseFirestore.instance
             .collection('applications')
             .where('jobId', isEqualTo: jobId)
-            .orderBy('createdAt', descending: true) // Yeni başvurular en üstte
+            .orderBy('createdAt', descending: true)
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
@@ -89,137 +87,162 @@ class EmployerApplicationsPage extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade100, width: 1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.grey.shade100),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))
+          BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 15, offset: const Offset(0, 8))
         ],
       ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: Colors.grey.shade50,
-                child: const Icon(Icons.person_outline_rounded, color: Colors.black, size: 20),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      app['studentName'] ?? 'İsimsiz Öğrenci',
-                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: -0.5),
-                    ),
-                    const SizedBox(height: 2),
-                    _buildStatusText(status),
-                  ],
-                ),
-              ),
-              // 💬 Sohbet Butonu
-              IconButton(
-                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20, color: Colors.black),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => ChatPage(
-                      receiverId: app['studentId'],
-                      receiverName: app['studentName'] ?? "Öğrenci",
-                      jobTitle: app['jobTitle'] ?? "İş Detayı",
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  _buildProfileAvatar(app['studentName']),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          app['studentName']?.toUpperCase() ?? 'İSİMSİZ ÖĞRENCİ',
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: -0.2),
+                        ),
+                        const SizedBox(height: 4),
+                        _buildStatusChip(status),
+                      ],
                     ),
                   ),
-                ),
+                  IconButton(
+                    onPressed: () => _navigateToChat(context, app),
+                    icon: const Icon(Icons.chat_bubble_outline_rounded, color: Colors.black, size: 20),
+                    style: IconButton.styleFrom(backgroundColor: Colors.grey.shade50),
+                  ),
+                ],
               ),
-            ],
-          ),
-          if (isPending) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Divider(height: 1, thickness: 0.5),
             ),
-            Row(
-              children: [
-                // ❌ REDDET
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _handleStatusUpdate(docId, 'rejected'),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: Colors.grey.shade200),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    child: const Text("REDDET", style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                // ✅ ONAYLA VE ÖDE
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      try {
-                        // 💰 JobProvider üzerinden ödemeyi gerçekleştir
-                        final double amount = double.tryParse(jobWage.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0.0;
-                        
-                        await jp.completePayment(
-                          studentId: app['studentId'],
-                          jobId: jobId,
-                          jobTitle: app['jobTitle'] ?? "Görev",
-                          amount: amount,
-                        );
-                        
-                        // Başvuru durumunu 'completed' olarak güncelle
-                        await _handleStatusUpdate(docId, 'completed');
-
-                        if (context.mounted) {
-                          KalbDialog.show(
-                            context: context, 
-                            title: "İŞLEM BAŞARILI", 
-                            message: "Ödeme yapıldı ve süreç tamamlandı."
-                          );
-                        }
-                      } catch (e) {
-                        debugPrint("Ödeme Hatası: $e");
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    child: const Text("ONAYLA VE ÖDE", style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-                  ),
-                ),
-              ],
-            ),
+            if (isPending) _buildActionButtons(context, jp, app, docId),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileAvatar(String? name) {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Center(
+        child: Text(
+          name?.substring(0, 1).toUpperCase() ?? "P",
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusChip(String status) {
+    Color color;
+    String label;
+    
+    switch(status) {
+      case 'completed': label = "TAMAMLANDI"; color = Colors.green; break;
+      case 'rejected': label = "REDDEDİLDİ"; color = Colors.red; break;
+      case 'accepted': label = "KABUL EDİLDİ"; color = Colors.blue; break;
+      default: label = "ONAY BEKLİYOR"; color = Colors.orange;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+      ),
+    );
+  }
+
+  Widget _buildActionButtons(BuildContext context, JobProvider jp, Map<String, dynamic> app, String docId) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextButton(
+              onPressed: () => _handleStatusUpdate(docId, 'rejected'),
+              style: TextButton.styleFrom(foregroundColor: Colors.red.shade400),
+              child: const Text("REDDET", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: ElevatedButton(
+              onPressed: () => _processPayment(context, jp, app, docId),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.black,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              child: const Text("ONAYLA VE ÖDE", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildStatusText(String status) {
-    String text = "Onay Bekliyor";
-    Color color = Colors.orange;
+  Future<void> _processPayment(BuildContext context, JobProvider jp, Map<String, dynamic> app, String docId) async {
+    try {
+      final double amount = double.tryParse(jobWage.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0.0;
+      
+      await jp.completePayment(
+        studentId: app['studentId'],
+        jobId: jobId,
+        jobTitle: app['jobTitle'] ?? "Görev",
+        amount: amount,
+      );
+      
+      await _handleStatusUpdate(docId, 'completed');
 
-    if (status == 'completed') {
-      text = "Tamamlandı";
-      color = Colors.green;
-    } else if (status == 'rejected') {
-      text = "Reddedildi";
-      color = Colors.red;
-    } else if (status == 'accepted') {
-      text = "Kabul Edildi";
-      color = Colors.blue;
+      if (context.mounted) {
+        KalbDialog.show(
+          context: context, 
+          title: "ÖDEME BAŞARILI", 
+          message: "Öğrenciye ödemesi yapıldı ve iş süreci başarıyla kapatıldı."
+        );
+      }
+    } catch (e) {
+      debugPrint("Ödeme Hatası: $e");
     }
+  }
 
-    return Text(text, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w600));
+  void _navigateToChat(BuildContext context, Map<String, dynamic> app) {
+    // ✅ receiverId hatasını önlemek için parametrelerin ChatPage constructor'ı ile eşleştiğinden emin ol
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ChatPage(
+          receiverId: app['studentId'] ?? "", 
+          receiverName: app['studentName'] ?? "Öğrenci",
+          jobTitle: app['jobTitle'] ?? "İş Detayı",
+        ),
+      ),
+    );
   }
 
   Future<void> _handleStatusUpdate(String docId, String status) async {
@@ -234,9 +257,18 @@ class EmployerApplicationsPage extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.people_outline_rounded, size: 40, color: Colors.grey.shade100),
-          const SizedBox(height: 16),
-          const Text("Henüz başvuru bulunmuyor.", style: TextStyle(color: Colors.grey, fontSize: 13)),
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(color: Colors.grey.shade50, shape: BoxShape.circle),
+            child: Icon(Icons.people_outline_rounded, size: 32, color: Colors.grey.shade300),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            "HENÜZ BAŞVURU YOK", 
+            style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 1)
+          ),
+          const SizedBox(height: 4),
+          const Text("İlanın yayınlandığında adaylar burada görünecek.", style: TextStyle(color: Colors.grey, fontSize: 11)),
         ],
       ),
     );

@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../models/job.dart';
 import '../../../providers/job_provider.dart';
 import '../../../providers/auth_provider.dart';
-import '../../widgets/kalb_dialog.dart'; // ✅ KalbDialog eklendi
+import '../../widgets/kalb_dialog.dart';
 import '../auth/login_page.dart';
 import '../home/notifications_page.dart';
 import '../jobs/job_create_page.dart';
@@ -16,8 +16,6 @@ class EmployerHomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final jobProvider = context.watch<JobProvider>();
-    
-    // 🔥 7. MADDE: ONAY DURUMU KONTROLÜ
     final bool isVerified = auth.userModel?.isVerified ?? false;
 
     return Scaffold(
@@ -53,31 +51,47 @@ class EmployerHomePage extends StatelessWidget {
             return const Center(child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2));
           }
 
-          if (!snapshot.hasData || snapshot.data == null) {
-            return _buildEmptyState(context, isVerified);
-          }
-
-          final myJobs = snapshot.data!.where((j) => j.employerId == auth.userId).toList();
-
-          if (myJobs.isEmpty) {
-            return _buildEmptyState(context, isVerified);
-          }
+          final myJobs = snapshot.data?.where((j) => j.employerId == auth.userId).toList() ?? [];
 
           return RefreshIndicator(
             onRefresh: () async => jobProvider.notifyListeners(),
             color: Colors.black,
-            child: ListView.builder(
-              padding: const EdgeInsets.only(top: 16, bottom: 100),
-              itemCount: myJobs.length,
-              itemBuilder: (context, index) {
-                return _buildEmployerJobCard(context, myJobs[index], jobProvider);
-              },
+            child: CustomScrollView(
+              slivers: [
+                // 1. BÖLÜM: İSTATİSTİK PANELİ (DASHBOARD)
+                SliverToBoxAdapter(
+                  child: _buildDashboard(myJobs),
+                ),
+                
+                // 2. BÖLÜM: BAŞLIK
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    child: Text(
+                      "İLANLARIM",
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1.5, color: Colors.grey),
+                    ),
+                  ),
+                ),
+
+                // 3. BÖLÜM: İLAN LİSTESİ VEYA BOŞ DURUM
+                myJobs.isEmpty 
+                  ? SliverFillRemaining(hasScrollBody: false, child: _buildEmptyState(context, isVerified))
+                  : SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => _buildEmployerJobCard(context, myJobs[index], jobProvider),
+                        childCount: myJobs.length,
+                      ),
+                    ),
+                
+                // Bottom padding for FAB
+                const SliverToBoxAdapter(child: SizedBox(height: 100)),
+              ],
             ),
           );
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
-        // 🔥 7. MADDE: İLAN EKLEME KISITLAMASI
         onPressed: () {
           if (isVerified) {
             Navigator.push(context, MaterialPageRoute(builder: (context) => const JobCreatePage()));
@@ -90,13 +104,55 @@ class EmployerHomePage extends StatelessWidget {
           }
         },
         backgroundColor: isVerified ? Colors.black : Colors.orange.shade800,
-        elevation: 0, 
+        elevation: 4, 
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         icon: Icon(isVerified ? Icons.add : Icons.lock_outline, color: Colors.white, size: 20),
         label: Text(
           isVerified ? "YENİ İLAN" : "HESABI DOĞRULA", 
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)
         ),
+      ),
+    );
+  }
+
+  // --- YENİ EKLENEN DASHBOARD WIDGET'I ---
+  Widget _buildDashboard(List<Job> jobs) {
+    int activeCount = jobs.where((j) => j.status.toLowerCase() == 'active' || j.status == 'aktif').length;
+    double totalWage = jobs.fold(0, (sum, item) => sum + (double.tryParse(item.wage.toString()) ?? 0));
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      child: Row(
+        children: [
+          Expanded(child: _buildStatCard("Yayında", activeCount.toString(), Icons.bolt, Colors.orange)),
+          const SizedBox(width: 12),
+          Expanded(child: _buildStatCard("Toplam İş", jobs.length.toString(), Icons.assignment_outlined, Colors.blue)),
+          const SizedBox(width: 12),
+          Expanded(child: _buildStatCard("Bütçe", "₺${totalWage.toInt()}", Icons.account_balance_wallet_outlined, Colors.green)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatCard(String title, String value, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF5F5F5)),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(height: 8),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+          const SizedBox(height: 2),
+          Text(title, style: const TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
+        ],
       ),
     );
   }

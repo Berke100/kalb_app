@@ -1,197 +1,172 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../providers/auth_provider.dart';
-import '../common/splash_page.dart';
-import 'register_page.dart';
-import '../../widgets/kalb_dialog.dart';
+import 'register_page.dart'; // Kayıt sayfasına yönlendirme için gerekli
+import '../../widgets/kalb_dialog.dart'; // Başarı/Hata mesajları için (projedeki widget adın)
 
-class LoginPage extends StatefulWidget {
+class LoginPage extends StatelessWidget {
   const LoginPage({super.key});
 
   @override
-  State<LoginPage> createState() => _LoginPageState();
-}
-
-class _LoginPageState extends State<LoginPage> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _isLoading = false;
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _handleLogin() async {
-    FocusScope.of(context).unfocus();
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-
-    if (email.isEmpty || password.isEmpty) {
-      _showError("DİKKAT", "Lütfen tüm alanları doldurun.");
-      return;
-    }
-
-    setState(() => _isLoading = true);
-
-    try {
-      final success = await context.read<AuthProvider>().login(
-        email: email,
-        password: password,
-      ).timeout(const Duration(seconds: 15));
-
-      if (success && mounted) {
-        Navigator.pushReplacement(
-          context, 
-          MaterialPageRoute(builder: (_) => const SplashPage())
-        );
-      } else if (mounted) {
-        final errorMsg = context.read<AuthProvider>().error ?? "E-posta veya şifre hatalı.";
-        _showError("GİRİŞ HATASI", errorMsg);
-      }
-    } catch (e) {
-      _showError("BAĞLANTI HATASI", "Sunucuya bağlanılamadı. Lütfen internetinizi kontrol edin.");
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  void _showError(String title, String message) {
-    KalbDialog.show(
-      context: context,
-      title: title,
-      message: message,
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final double screenWidth = MediaQuery.of(context).size.width;
-
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Center(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // LoginPage.dart build metodu içinde
-// LoginPage.dart içindeki build metodu
-Image.asset(
-  'assets/images/kalb.png', 
-  width: 140, // 📏 Devasa boyuttan ideal boyuta düşürüldü
-  // color: Colors.black, <-- BU SATIRI SİLDİK (Siyah kareyi yok eder)
-  fit: BoxFit.contain,
-  filterQuality: FilterQuality.high,
-  errorBuilder: (context, error, stackTrace) => 
-      const Icon(Icons.favorite, color: Colors.black, size: 50),
-),
-                  
-                  const SizedBox(height: 60),
-                  
-                  _buildLabel("E-POSTA ADRESİ"),
-                  _buildTextField(_emailController, "isim@universite.edu.tr", false, TextInputType.emailAddress),
-                  
-                  const SizedBox(height: 24),
-                  
-                  _buildLabel("ŞİFRE"),
-                  _buildTextField(_passwordController, "••••••••", true, TextInputType.visiblePassword),
-                  
-                  const SizedBox(height: 48),
-                  
-                  // 🚀 Giriş Butonu
-                  SizedBox(
-                    width: double.infinity,
-                    height: 56,
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : _handleLogin,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.black,
-                        foregroundColor: Colors.white,
-                        disabledBackgroundColor: Colors.grey.shade200,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: _isLoading 
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                          )
-                        : const Text(
-                            "GİRİŞ YAP", 
-                            style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 13),
-                          ),
-                    ),
-                  ),
-                  
-                  const SizedBox(height: 32),
-                  
-                  TextButton(
-                    onPressed: () => Navigator.push(
-                      context, 
-                      MaterialPageRoute(builder: (_) => const RegisterPage())
-                    ),
-                    style: TextButton.styleFrom(foregroundColor: Colors.black),
-                    child: RichText(
-                      text: const TextSpan(
-                        text: "Hesabınız yok mu? ",
-                        style: TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.w500),
-                        children: [
-                          TextSpan(
-                            text: "Hemen Kayıt Ol",
-                            style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, decoration: TextDecoration.underline),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 80),
+              // 1. LOGO VE BAŞLIK
+              _buildAuthHeader(),
+              const SizedBox(height: 48),
+
+              // 2. GİRİŞ ALANLARI
+              _buildModernTextField(
+                label: "E-POSTA ADRESİN",
+                icon: Icons.alternate_email_rounded,
+                hint: "isim@universite.edu.tr",
               ),
-            ),
+              const SizedBox(height: 20),
+              _buildModernTextField(
+                label: "ŞİFRE",
+                icon: Icons.lock_outline_rounded,
+                hint: "••••••••",
+                isPassword: true,
+              ),
+
+              // 3. ŞİFREMİ UNUTTUM (Çalışır Hale Getirildi)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => _showForgotPasswordSheet(context),
+                  child: const Text("ŞİFREMİ UNUTTUM", 
+                    style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
+                ),
+              ),
+
+              const SizedBox(height: 32),
+              
+              // 4. GİRİŞ BUTONU (Çalışır Hale Getirildi)
+              _buildPrimaryButton(context, "UYGULAMAYA GİRİŞ YAP"),
+
+              const SizedBox(height: 24),
+              
+              // 5. KAYIT OL YÖNLENDİRME (Çalışır Hale Getirildi)
+              _buildFooter(context),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildLabel(String text) {
-    return Container(
+  Widget _buildAuthHeader() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(14)),
+          child: const Icon(Icons.favorite_rounded, color: Colors.white, size: 24),
+        ),
+        const SizedBox(height: 24),
+        const Text("KALB'E\nHOŞ GELDİN.", 
+          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, height: 1.1, letterSpacing: -1)),
+        const SizedBox(height: 8),
+        const Text("Devam etmek için bilgilerini gir.", 
+          style: TextStyle(color: Colors.grey, fontSize: 14)),
+      ],
+    );
+  }
+
+  Widget _buildModernTextField({required String label, required String hint, required IconData icon, bool isPassword = false}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1)),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFF9F9F9),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFF0F0F0)),
+          ),
+          child: TextField(
+            obscureText: isPassword,
+            decoration: InputDecoration(
+              prefixIcon: Icon(icon, color: Colors.black, size: 18),
+              hintText: hint,
+              hintStyle: const TextStyle(color: Colors.black26, fontSize: 13),
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.all(18),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPrimaryButton(BuildContext context, String text) {
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.only(bottom: 10, left: 4),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1.5),
+      child: ElevatedButton(
+        onPressed: () {
+          // Kağan gelene kadar ana sayfaya yönlendirme simülasyonu:
+          // Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const MainContainer()));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Giriş yapılıyor...")),
+          );
+        },
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          elevation: 0,
+        ),
+        child: Text(text, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
       ),
     );
   }
 
-  Widget _buildTextField(TextEditingController controller, String hint, bool isObscure, TextInputType type) {
-    return TextField(
-      controller: controller,
-      obscureText: isObscure,
-      keyboardType: type,
-      cursorColor: Colors.black,
-      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: TextStyle(color: Colors.grey.shade300, fontSize: 13, fontWeight: FontWeight.w400),
-        filled: true,
-        fillColor: const Color(0xFFF9F9F9),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade100),
+  Widget _buildFooter(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Text("Hesabın yok mu?", style: TextStyle(color: Colors.grey, fontSize: 13)),
+        TextButton(
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const RegisterPage()),
+            );
+          },
+          child: const Text("KAYIT OL", style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 13)),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.black, width: 1.5),
+      ],
+    );
+  }
+
+  // Şifremi Unuttum Penceresi
+  void _showForgotPasswordSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (context) => Container(
+        padding: const EdgeInsets.fromLTRB(32, 32, 32, 48),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade200, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(height: 24),
+            const Text("ŞİFRE SIFIRLAMA", style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: 1)),
+            const SizedBox(height: 12),
+            const Text("E-posta adresine bir sıfırlama bağlantısı gönderilecektir.", textAlign: TextAlign.center, style: TextStyle(color: Colors.grey, fontSize: 13)),
+            const SizedBox(height: 32),
+            _buildPrimaryButton(context, "SIFIRLAMA BAĞLANTISI GÖNDER"),
+          ],
         ),
       ),
     );

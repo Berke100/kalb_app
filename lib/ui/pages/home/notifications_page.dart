@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/auth_provider.dart';
-import '../../widgets/kalb_empty_state.dart'; // ✅ Merkezi empty state eklendi
+import '../../widgets/kalb_empty_state.dart';
 
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    // Watch yerine read kullanıyoruz çünkü sadece ID'ye ihtiyacımız var, sayfanın sürekli yeniden çizilmesine gerek yok.
     final auth = context.read<AuthProvider>();
 
     return Scaffold(
@@ -43,7 +44,6 @@ class NotificationsPage extends StatelessWidget {
           }
 
           if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            // ✅ YENİ: Merkezi KalbEmptyState widget'ı kullanıldı
             return const KalbEmptyState(
               title: "BİLDİRİM YOK",
               subtitle: "Yeni bir gelişme olduğunda burada görünecek.",
@@ -94,6 +94,7 @@ class NotificationsPage extends StatelessWidget {
 
     return InkWell(
       onTap: () async {
+        // Bildirimi okundu olarak işaretle
         await FirebaseFirestore.instance
             .collection('users')
             .doc(userId)
@@ -105,6 +106,7 @@ class NotificationsPage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
           color: isRead ? Colors.transparent : statusColor.withOpacity(0.02),
+          // Okunmamış bildirimlerde sol tarafta renkli bir çizgi gösteriyoruz
           border: Border(left: BorderSide(color: isRead ? Colors.transparent : statusColor, width: 4)),
         ),
         child: Row(

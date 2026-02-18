@@ -3,11 +3,12 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/wallet_provider.dart';
-import 'payment_page.dart'; // ✅ Aynı klasördeler
-import 'withdraw_page.dart'; // ✅ Aynı klasördeler
+import '../../../core/enums/user_role.dart'; // ✅ Rol kontrolü için eklendi
+import 'payment_page.dart';
+import 'withdraw_page.dart';
 import '../../widgets/kalb_dialog.dart';
-import '../../widgets/kalb_empty_state.dart'; // ✅ Yeni eklenen merkezi widget
-import '../../widgets/pin_security_sheet.dart'; // ✅ Yeni eklenen güvenlik widget'ı
+import '../../widgets/kalb_empty_state.dart';
+import '../../widgets/pin_security_sheet.dart';
 
 class WalletPage extends StatefulWidget {
   const WalletPage({super.key});
@@ -28,10 +29,8 @@ class _WalletPageState extends State<WalletPage> {
     if (userId != null) {
       context.read<WalletProvider>().startWalletListener(userId);
     }
-    await Future.delayed(const Duration(seconds: 1));
   }
 
-  // 🛡️ PIN Sorgusu ve Yönlendirme Mantığı
   Future<void> _handleWithdraw(double balance) async {
     final bool? isPinCorrect = await PinSecuritySheet.show(context);
 
@@ -78,27 +77,38 @@ class _WalletPageState extends State<WalletPage> {
         backgroundColor: Colors.white,
         child: Consumer<WalletProvider>(
           builder: (context, walletProvider, _) {
-            return ListView(
+            return CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              children: [
-                _buildBalanceCard(context, walletProvider.balance),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                  child: Text(
-                    "SON İŞLEMLER",
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: 1)
+              slivers: [
+                SliverToBoxAdapter(child: _buildBalanceCard(context, walletProvider.balance)),
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                    child: Text(
+                      "İŞLEM GEÇMİŞİ",
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.black, letterSpacing: 1)
+                    ),
                   ),
                 ),
                 walletProvider.transactions.isEmpty
-                    ? const SizedBox(
-                        height: 300,
-                        child: KalbEmptyState( // ✅ Merkezi widget kullanıldı
+                    ? const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: KalbEmptyState(
                           title: "İŞLEM GEÇMİŞİ BOŞ",
-                          subtitle: "Henüz bir ödeme almadınız veya yükleme yapmadınız.",
+                          subtitle: "Henüz bir bakiye hareketi gerçekleşmedi.",
                           icon: Icons.account_balance_wallet_outlined,
                         ),
                       )
-                    : _buildTransactionList(walletProvider.transactions),
+                    : SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) => _buildTransactionItem(walletProvider.transactions[index]),
+                            childCount: walletProvider.transactions.length,
+                          ),
+                        ),
+                      ),
+                const SliverToBoxAdapter(child: SizedBox(height: 100)),
               ],
             );
           },
@@ -110,43 +120,46 @@ class _WalletPageState extends State<WalletPage> {
   Widget _buildBalanceCard(BuildContext context, double balance) {
     final auth = context.watch<AuthProvider>();
     final isVerified = auth.userModel?.isVerified ?? false;
+    final bool isEmployer = auth.userModel?.role == UserRole.employer;
 
     return Container(
       margin: const EdgeInsets.all(24),
       padding: const EdgeInsets.all(32),
       decoration: BoxDecoration(
         color: Colors.black,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(32),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 25, offset: const Offset(0, 12))
+          BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 30, offset: const Offset(0, 15))
         ],
       ),
       child: Column(
         children: [
-          const Text("KULLANILABİLİR BAKİYE", 
-            style: TextStyle(color: Colors.white54, fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+          Text(isEmployer ? "KULLANILABİLİR BÜTÇE" : "KULLANILABİLİR BAKİYE", 
+            style: const TextStyle(color: Colors.white54, fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
           const SizedBox(height: 12),
           Text(
             "₺${balance.toStringAsFixed(2)}",
-            style: const TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.w900, letterSpacing: -1),
+            style: const TextStyle(color: Colors.white, fontSize: 46, fontWeight: FontWeight.w900, letterSpacing: -1.5),
           ),
           const SizedBox(height: 32),
           Row(
             children: [
+              // 💳 YÜKLE BUTONU (İşveren için ana buton)
               Expanded(
                 child: ElevatedButton(
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentPage())),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: Colors.black,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    padding: const EdgeInsets.symmetric(vertical: 18),
                     elevation: 0,
                   ),
                   child: const Text("YÜKLE", style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 1)),
                 ),
               ),
               const SizedBox(width: 12),
+              // 💸 PARA ÇEK / ONAY BUTONU
               Expanded(
                 child: OutlinedButton(
                   onPressed: () {
@@ -154,19 +167,22 @@ class _WalletPageState extends State<WalletPage> {
                       KalbDialog.show(
                         context: context,
                         title: "ONAYSIZ HESAP",
-                        message: "Para çekebilmek için hesabınızın onaylı olması gerekmektedir.",
+                        message: "İşlem yapabilmek için hesabınızın onaylı olması gerekmektedir.",
                       );
+                    } else if (isEmployer) {
+                       // İşveren için belki 'Fatura Talebi' veya 'Geçmişi İndir' gibi bir aksiyon eklenebilir
+                       KalbDialog.show(context: context, title: "BİLGİ", message: "İşveren bakiye iadesi için destek ile iletişime geçiniz.");
                     } else {
-                      _handleWithdraw(balance); // ✅ Yeni güvenlikli metod
+                      _handleWithdraw(balance);
                     }
                   },
                   style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: isVerified ? Colors.white24 : Colors.orange.shade800),
+                    side: BorderSide(color: isVerified ? Colors.white24 : Colors.orange.shade800, width: 1.5),
                     foregroundColor: isVerified ? Colors.white : Colors.orange.shade800,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    padding: const EdgeInsets.symmetric(vertical: 18),
                   ),
-                  child: Text(isVerified ? "PARA ÇEK" : "ONAY GEREKLİ", 
+                  child: Text(isVerified ? (isEmployer ? "YARDIM" : "PARA ÇEK") : "ONAY GEREKLİ", 
                     style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 1)),
                 ),
               ),
@@ -177,55 +193,52 @@ class _WalletPageState extends State<WalletPage> {
     );
   }
 
-  Widget _buildTransactionList(List transactions) {
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 0),
-      itemCount: transactions.length,
-      separatorBuilder: (context, index) => Divider(color: Colors.grey.shade50, height: 32),
-      itemBuilder: (context, index) {
-        final tx = transactions[index];
-        final bool isTopUp = tx.type == 'top-up';
+  Widget _buildTransactionItem(dynamic tx) {
+    final bool isTopUp = tx.type == 'top-up';
+    final bool isPaymentOut = tx.type == 'payment-out'; // İşverenin öğrenciye yaptığı ödeme
 
-        return Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: isTopUp ? const Color(0xFFF0FDF4) : const Color(0xFFF9F9F9),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(
-                isTopUp ? Icons.add_rounded : Icons.remove_rounded,
-                color: isTopUp ? Colors.green.shade700 : Colors.black,
-                size: 20,
-              ),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: isTopUp ? const Color(0xFFF0FDF4) : (isPaymentOut ? const Color(0xFFFFF1F2) : const Color(0xFFF9F9F9)),
+              borderRadius: BorderRadius.circular(16),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(tx.description.toUpperCase(), 
-                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 0.5)),
-                  const SizedBox(height: 4),
-                  Text(DateFormat('dd.MM.yyyy HH:mm').format(tx.createdAt), 
-                    style: TextStyle(fontSize: 10, color: Colors.grey.shade400, fontWeight: FontWeight.w600)),
-                ],
-              ),
+            child: Icon(
+              isTopUp ? Icons.add_business_rounded : (isPaymentOut ? Icons.call_made_rounded : Icons.remove_rounded),
+              color: isTopUp ? Colors.green.shade700 : (isPaymentOut ? Colors.red.shade700 : Colors.black),
+              size: 20,
             ),
-            Text(
-              "${isTopUp ? '+' : '-'}₺${tx.amount.toStringAsFixed(2)}",
-              style: TextStyle(
-                fontWeight: FontWeight.w900, 
-                fontSize: 14, 
-                color: isTopUp ? Colors.green.shade700 : Colors.black
-              ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tx.description.toUpperCase(), 
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 0.5)),
+                const SizedBox(height: 4),
+                Text(DateFormat('dd MMMM yyyy HH:mm', 'tr').format(tx.createdAt), 
+                  style: TextStyle(fontSize: 10, color: Colors.grey.shade400, fontWeight: FontWeight.w600)),
+              ],
             ),
-          ],
-        );
-      },
+          ),
+          const SizedBox(width: 8),
+          Text(
+            "${isTopUp ? '+' : '-'}₺${tx.amount.toStringAsFixed(2)}",
+            style: TextStyle(
+              fontWeight: FontWeight.w900, 
+              fontSize: 14, 
+              color: isTopUp ? Colors.green.shade700 : (isPaymentOut ? Colors.red.shade700 : Colors.black)
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

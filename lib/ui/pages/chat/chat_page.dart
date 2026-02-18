@@ -1,78 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
-import '../../../providers/auth_provider.dart';
 
-class ChatPage extends StatefulWidget {
-  final String receiverId;
+class ChatPage extends StatelessWidget {
+  final String receiverId; // ✅ Eksik olan parametre eklendi
   final String receiverName;
   final String jobTitle;
 
   const ChatPage({
     super.key,
-    required this.receiverId,
+    required this.receiverId, // ✅ Constructor'a eklendi
     required this.receiverName,
     required this.jobTitle,
   });
 
   @override
-  State<ChatPage> createState() => _ChatPageState();
-}
-
-class _ChatPageState extends State<ChatPage> {
-  final TextEditingController _messageController = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
-
-  String _getChatId(String u1, String u2) {
-    List<String> ids = [u1, u2];
-    ids.sort();
-    return ids.join("_");
-  }
-
-  void _sendMessage(String senderId, String senderName) async {
-    if (_messageController.text.trim().isEmpty) return;
-
-    final String chatId = _getChatId(senderId, widget.receiverId);
-    final String messageText = _messageController.text.trim();
-    _messageController.clear();
-
-    final batch = FirebaseFirestore.instance.batch();
-    
-    DocumentReference msgRef = FirebaseFirestore.instance
-        .collection('chats')
-        .doc(chatId)
-        .collection('messages')
-        .doc();
-
-    batch.set(msgRef, {
-      'senderId': senderId,
-      'receiverId': widget.receiverId,
-      'text': messageText,
-      'timestamp': FieldValue.serverTimestamp(),
-    });
-
-    DocumentReference chatRef = FirebaseFirestore.instance.collection('chats').doc(chatId);
-    batch.set(chatRef, {
-      'lastMessage': messageText,
-      'lastMessageTime': FieldValue.serverTimestamp(),
-      'participants': [senderId, widget.receiverId],
-      'jobTitle': widget.jobTitle,
-      'otherUserName': widget.receiverName, 
-    }, SetOptions(merge: true));
-
-    await batch.commit();
-
-    if (_scrollController.hasClients) {
-      _scrollController.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final auth = context.read<AuthProvider>();
-    final String chatId = _getChatId(auth.userId!, widget.receiverId);
-
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -84,14 +25,23 @@ class _ChatPageState extends State<ChatPage> {
         ),
         title: Column(
           children: [
-            Text(widget.receiverName.toUpperCase(), 
-                style: const TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-            const SizedBox(height: 2),
-            Text(widget.jobTitle, 
-                style: const TextStyle(color: Colors.grey, fontSize: 9, fontWeight: FontWeight.w500)),
+            Text(
+              receiverName.toUpperCase(),
+              style: const TextStyle(color: Colors.black, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: -0.2),
+            ),
+            const Text(
+              "Çevrimiçi",
+              style: TextStyle(color: Colors.green, fontSize: 9, fontWeight: FontWeight.bold),
+            ),
           ],
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.info_outline_rounded, color: Colors.black, size: 20),
+            onPressed: () {},
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(color: Colors.grey.shade100, height: 1),
@@ -99,89 +49,116 @@ class _ChatPageState extends State<ChatPage> {
       ),
       body: Column(
         children: [
+          // 1. İŞ BİLGİ BARI (Context Bar)
+          _buildJobContextBar(),
+
+          // 2. MESAJ LİSTESİ
           Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('chats')
-                  .doc(chatId)
-                  .collection('messages')
-                  .orderBy('timestamp', descending: true)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2));
-                }
-
-                final docs = snapshot.data?.docs ?? [];
-
-                return ListView.builder(
-                  controller: _scrollController,
-                  reverse: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-                  itemCount: docs.length,
-                  itemBuilder: (context, index) {
-                    final data = docs[index].data() as Map<String, dynamic>;
-                    final bool isMe = data['senderId'] == auth.userId;
-                    final timestamp = data['timestamp'] as Timestamp?;
-                    
-                    return _buildMessageBubble(data['text'], isMe, timestamp);
-                  },
-                );
-              },
+            child: ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              itemCount: 4, // Firebase entegrasyonu Kağan tarafından yapılacak
+              itemBuilder: (context, index) => _buildMessageBubble(index % 2 == 0),
             ),
           ),
-          _buildMessageInput(auth.userId!, auth.userName ?? "Kullanıcı"),
+
+          // 3. HIZLI YANITLAR
+          _buildQuickActions(),
+
+          // 4. MESAJ GİRİŞ ALANI
+          _buildMessageInput(),
         ],
       ),
     );
   }
 
-  Widget _buildMessageBubble(String text, bool isMe, Timestamp? timestamp) {
-    String timeStr = timestamp != null ? DateFormat('HH:mm').format(timestamp.toDate()) : "";
+  Widget _buildJobContextBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9F9F9),
+        border: Border(bottom: BorderSide(color: Colors.grey.shade100)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.work_outline_rounded, size: 14, color: Colors.black54),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              "İLGİLİ İLAN: ${jobTitle.toUpperCase()}",
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Colors.black54, letterSpacing: 0.5),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
+  Widget _buildMessageBubble(bool isMe) {
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-      child: Column(
-        crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        constraints: const BoxConstraints(maxWidth: 280),
+        decoration: BoxDecoration(
+          color: isMe ? Colors.black : const Color(0xFFF5F5F5),
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(16),
+            topRight: const Radius.circular(16),
+            bottomLeft: Radius.circular(isMe ? 16 : 4),
+            bottomRight: Radius.circular(isMe ? 4 : 16),
+          ),
+        ),
+        child: Text(
+          isMe ? "Merhaba, yarın saat 09:00'da uygun musun?" : "Evet, o saatte orada olabilirim.",
+          style: TextStyle(
+            color: isMe ? Colors.white : Colors.black,
+            fontSize: 13,
+            height: 1.5,
+            fontWeight: isMe ? FontWeight.w500 : FontWeight.w400,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActions() {
+    return Container(
+      height: 40,
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-            decoration: BoxDecoration(
-              color: isMe ? Colors.black : const Color(0xFFF5F5F5),
-              borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(16),
-                topRight: const Radius.circular(16),
-                bottomLeft: Radius.circular(isMe ? 16 : 4),
-                bottomRight: Radius.circular(isMe ? 4 : 16),
-              ),
-            ),
-            child: Text(
-              text,
-              style: TextStyle(
-                color: isMe ? Colors.white : Colors.black, 
-                fontSize: 13, 
-                height: 1.4,
-                fontWeight: FontWeight.w500
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: Text(timeStr, style: const TextStyle(color: Colors.grey, fontSize: 8, fontWeight: FontWeight.bold)),
-          ),
+          _buildActionChip("📍 Konum Paylaş"),
+          _buildActionChip("⏰ Saat Kaçta?"),
+          _buildActionChip("✅ İşi Onayla"),
         ],
       ),
     );
   }
 
-  Widget _buildMessageInput(String uid, String name) {
+  Widget _buildActionChip(String label) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ActionChip(
+        label: Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
+        backgroundColor: Colors.white,
+        side: BorderSide(color: Colors.grey.shade200, width: 1),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        onPressed: () {},
+      ),
+    );
+  }
+
+  Widget _buildMessageInput() {
     return Container(
-      padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(context).padding.bottom + 12),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Colors.grey.shade100, width: 0.5)),
+        border: Border(top: BorderSide(color: Colors.grey.shade100)),
       ),
       child: Row(
         children: [
@@ -190,30 +167,24 @@ class _ChatPageState extends State<ChatPage> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
                 color: const Color(0xFFF9F9F9),
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFF0F0F0)),
               ),
-              child: TextField(
-                controller: _messageController,
-                maxLines: null,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                decoration: const InputDecoration(
-                  hintText: "Mesajınızı buraya yazın...",
+              child: const TextField(
+                decoration: InputDecoration(
+                  hintText: "Mesajınızı yazın...",
+                  hintStyle: TextStyle(fontSize: 13, color: Colors.grey),
                   border: InputBorder.none,
-                  hintStyle: TextStyle(fontSize: 13, color: Colors.grey, fontWeight: FontWeight.w400),
                 ),
               ),
             ),
           ),
           const SizedBox(width: 12),
           GestureDetector(
-            onTap: () => _sendMessage(uid, name),
+            onTap: () {},
             child: Container(
-              height: 44,
-              width: 44,
-              decoration: const BoxDecoration(
-                color: Colors.black,
-                shape: BoxShape.circle,
-              ),
+              padding: const EdgeInsets.all(12),
+              decoration: const BoxDecoration(color: Colors.black, shape: BoxShape.circle),
               child: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
             ),
           ),

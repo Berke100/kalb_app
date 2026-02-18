@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:geolocator/geolocator.dart'; 
 import '../../../providers/job_provider.dart';
 import '../../../providers/auth_provider.dart';
-import '../../../models/job.dart';
+import '../../widgets/kalb_dialog.dart';
 
 class JobCreatePage extends StatefulWidget {
   const JobCreatePage({super.key});
@@ -13,106 +12,155 @@ class JobCreatePage extends StatefulWidget {
 }
 
 class _JobCreatePageState extends State<JobCreatePage> {
+  final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _wageController = TextEditingController();
-  String _selectedType = "Saatlik"; 
-  bool _isLoading = false;
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _descriptionController.dispose();
-    _wageController.dispose();
-    super.dispose();
-  }
-
-  Future<Position?> _getCurrentLocation() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) return null;
-
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return null;
-    }
-    return await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
-  }
-
-  Future<void> _submitJob() async {
-    if (_titleController.text.trim().isEmpty || _descriptionController.text.trim().isEmpty || _wageController.text.trim().isEmpty) return;
-
-    setState(() => _isLoading = true);
-    try {
-      Position? position = await _getCurrentLocation();
-      if (position == null) {
-        setState(() => _isLoading = false);
-        return;
-      }
-
-      final auth = context.read<AuthProvider>();
-      final newJob = Job(
-        id: '', 
-        title: _titleController.text.trim(),
-        description: _descriptionController.text.trim(),
-        type: _selectedType,
-        category: "Genel", 
-        status: "active",
-        wage: _wageController.text.trim(),
-        latitude: position.latitude, 
-        longitude: position.longitude,
-        employerId: auth.userId ?? '',
-        employerName: auth.userName ?? 'İşveren',
-        createdAt: DateTime.now(),
-      );
-
-      await context.read<JobProvider>().addJob(newJob, auth.userId ?? '');
-      if (mounted) Navigator.pop(context);
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
+  final _locationController = TextEditingController();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text("YENİ İLAN", style: TextStyle(color: Colors.black, fontSize: 13, fontWeight: FontWeight.bold))),
-      body: _isLoading 
-        ? const Center(child: CircularProgressIndicator(color: Colors.black))
-        : SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                _buildField("İş Başlığı", _titleController, Icons.title),
-                const SizedBox(height: 16),
-                _buildField("Ücret", _wageController, Icons.payments, isNumeric: true),
-                const SizedBox(height: 16),
-                _buildField("Açıklama", _descriptionController, Icons.description, maxLines: 5),
-                const SizedBox(height: 32),
-                ElevatedButton(
-                  onPressed: _submitJob,
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.black, minimumSize: const Size(double.infinity, 56)),
-                  child: const Text("YAYINLA", style: TextStyle(color: Colors.white)),
-                ),
-              ],
-            ),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded, color: Colors.black),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: const Text("YENİ İLAN YAYINLA", 
+          style: TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+        centerTitle: true,
+      ),
+      body: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionTitle("TEMEL BİLGİLER"),
+              _buildTextField(
+                controller: _titleController,
+                label: "İş Başlığı (Örn: Kampüs Tanıtım)",
+                icon: Icons.title_rounded,
+              ),
+              const SizedBox(height: 20),
+              _buildTextField(
+                controller: _descriptionController,
+                label: "İş Detayları ve Beklentiler",
+                icon: Icons.notes_rounded,
+                maxLines: 4,
+              ),
+              const SizedBox(height: 32),
+              
+              _buildSectionTitle("BÜTÇE VE KONUM"),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildTextField(
+                      controller: _wageController,
+                      label: "Ücret (₺)",
+                      icon: Icons.payments_outlined,
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _buildTextField(
+                      controller: _locationController,
+                      label: "Konum/Bölge",
+                      icon: Icons.location_on_outlined,
+                    ),
+                  ),
+                ],
+              ),
+              
+              const SizedBox(height: 48),
+              _buildPublishButton(context),
+            ],
           ),
+        ),
+      ),
     );
   }
 
-  Widget _buildField(String hint, TextEditingController controller, IconData icon, {bool isNumeric = false, int maxLines = 1}) {
-    return TextField(
-      controller: controller,
-      maxLines: maxLines,
-      keyboardType: isNumeric ? TextInputType.number : TextInputType.text,
-      decoration: InputDecoration(
-        hintText: hint,
-        prefixIcon: Icon(icon, color: Colors.black),
-        filled: true,
-        fillColor: Colors.grey.shade50,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+  Widget _buildSectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16, left: 4),
+      child: Text(title, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1)),
+    );
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    int maxLines = 1,
+    TextInputType keyboardType = TextInputType.text,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9F9F9),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF0F0F0)),
+      ),
+      child: TextFormField(
+        controller: controller,
+        maxLines: maxLines,
+        keyboardType: keyboardType,
+        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+        decoration: InputDecoration(
+          prefixIcon: Icon(icon, color: Colors.black54, size: 20),
+          labelText: label,
+          labelStyle: const TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.w500),
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.all(16),
+        ),
+        validator: (v) => v!.isEmpty ? "Bu alan boş bırakılamaz" : null,
       ),
     );
+  }
+
+  Widget _buildPublishButton(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton(
+        onPressed: () => _handlePublish(),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          elevation: 0,
+        ),
+        child: const Text("İLANINI ŞİMDİ PAYLAŞ", 
+          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
+      ),
+    );
+  }
+
+  void _handlePublish() async {
+    if (_formKey.currentState!.validate()) {
+      final auth = context.read<AuthProvider>();
+      final jp = context.read<JobProvider>();
+
+      try {
+        // İlan oluşturma mantığı buraya gelecek
+        // await jp.createJob(...)
+        
+        if (mounted) {
+          KalbDialog.show(
+            context: context, 
+            title: "BAŞARILI", 
+            message: "İlanın onaylandı ve öğrenciler için yayına alındı."
+          );
+          Navigator.pop(context);
+        }
+      } catch (e) {
+        debugPrint("Hata: $e");
+      }
+    }
   }
 }

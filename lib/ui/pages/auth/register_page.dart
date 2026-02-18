@@ -1,76 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../providers/auth_provider.dart';
-import '../../../core/enums/user_role.dart';
-import '../common/splash_page.dart';
 
-class RegisterPage extends StatefulWidget {
+class RegisterPage extends StatelessWidget {
   const RegisterPage({super.key});
-
-  @override
-  State<RegisterPage> createState() => _RegisterPageState();
-}
-
-class _RegisterPageState extends State<RegisterPage> {
-  final _nameController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  UserRole _selectedRole = UserRole.student;
-  bool _isLoading = false;
-
-  Future<void> _handleRegister() async {
-    final name = _nameController.text.trim();
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-
-    if (name.isEmpty || email.isEmpty || password.isEmpty) {
-      _showSnackBar("Lütfen tüm alanları doldurun.");
-      return;
-    }
-
-    if (password.length < 6) {
-      _showSnackBar("Şifre en az 6 karakter olmalıdır.");
-      return;
-    }
-
-    setState(() => _isLoading = true);
-
-    try {
-      final auth = context.read<AuthProvider>();
-      
-      // ✅ HATA ÇÖZÜMÜ: 'fullName' parametresi AuthProvider ile eşleşti
-      final success = await auth.register(
-        email: email,
-        password: password,
-        fullName: name, 
-        role: _selectedRole,
-      );
-
-      if (success && mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const SplashPage()),
-          (route) => false,
-        );
-      } else if (mounted) {
-        _showSnackBar("Kayıt başarısız. Bilgilerinizi kontrol edin.");
-      }
-    } catch (e) {
-      _showSnackBar("Bir hata oluştu: $e");
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.black,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +11,7 @@ class _RegisterPageState extends State<RegisterPage> {
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black, size: 20),
+          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black, size: 18),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -89,50 +20,29 @@ class _RegisterPageState extends State<RegisterPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              "HESAP OLUŞTUR",
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -1),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              "Kalb topluluğuna katılmak için bilgilerinizi girin.",
-              style: TextStyle(color: Colors.grey, fontSize: 14),
-            ),
-            const SizedBox(height: 40),
-            
-            _buildTextField(_nameController, "Ad Soyad", false),
-            const SizedBox(height: 16),
-            
-            _buildTextField(_emailController, "E-posta", false),
-            const SizedBox(height: 16),
-            
-            _buildTextField(_passwordController, "Şifre", true),
-            const SizedBox(height: 24),
+            const Text("YENİ HESAP\nOLUŞTUR.", 
+              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, height: 1.1, letterSpacing: -1)),
+            const SizedBox(height: 32),
 
-            const Text("KAYIT TİPİ", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey, letterSpacing: 1)),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                _buildRoleButton("ÖĞRENCİ", UserRole.student),
-                const SizedBox(width: 12),
-                _buildRoleButton("İŞVEREN", UserRole.employer),
-              ],
-            ),
+            // 1. TEMEL BİLGİLER
+            _buildModernTextField(label: "ADIN VE SOYADIN", icon: Icons.person_outline, hint: "Kağan Berke"),
+            const SizedBox(height: 20),
+            _buildModernTextField(label: "E-POSTA ADRESİN", icon: Icons.alternate_email, hint: "berke@universite.edu.tr"),
+            const SizedBox(height: 20),
+            _buildModernTextField(label: "ŞİFRE BELİRLE", icon: Icons.lock_outline, hint: "••••••••", isPassword: true),
             
+            const SizedBox(height: 32),
+            
+            // 2. BELGE YÜKLEME ALANI (İşveren/Öğrenciye göre değişir)
+            const Text("BELGE DOĞRULAMA", 
+              style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1)),
+            const SizedBox(height: 12),
+            _buildUploadArea("Öğrenci Belgesi veya Esnaf Belgesi Seç", Icons.cloud_upload_outlined),
+
             const SizedBox(height: 48),
             
-            _isLoading 
-            ? const Center(child: CircularProgressIndicator(color: Colors.black))
-            : ElevatedButton(
-                onPressed: _handleRegister,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.black,
-                  minimumSize: const Size(double.infinity, 56),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  elevation: 0,
-                ),
-                child: const Text("KAYIT OL", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1)),
-              ),
+            // 3. KAYIT BUTONU
+            _buildPrimaryButton("HESABIMI OLUŞTUR"),
             const SizedBox(height: 40),
           ],
         ),
@@ -140,52 +50,65 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
-  Widget _buildRoleButton(String label, UserRole role) {
-    bool isSelected = _selectedRole == role;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _selectedRole = role),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isSelected ? Colors.black : Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: isSelected ? Colors.black : Colors.grey.shade200),
-          ),
-          child: Text(
-            label, 
-            style: TextStyle(
-              color: isSelected ? Colors.white : Colors.black, 
-              fontSize: 12, 
-              fontWeight: FontWeight.bold
-            )
-          ),
-        ),
+  Widget _buildUploadArea(String label, IconData icon) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9F9F9),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF0F0F0), style: BorderStyle.solid),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: Colors.black, size: 28),
+          const SizedBox(height: 12),
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold)),
+        ],
       ),
     );
   }
 
-  Widget _buildTextField(TextEditingController controller, String hint, bool isObscure) {
-    return TextField(
-      controller: controller,
-      obscureText: isObscure,
-      cursorColor: Colors.black,
-      style: const TextStyle(fontSize: 15),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
-        filled: true,
-        fillColor: Colors.grey.shade50,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: Colors.grey.shade100),
+  Widget _buildModernTextField({required String label, required String hint, required IconData icon, bool isPassword = false}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1)),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFF9F9F9),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFF0F0F0)),
+          ),
+          child: TextField(
+            obscureText: isPassword,
+            decoration: InputDecoration(
+              prefixIcon: Icon(icon, color: Colors.black, size: 18),
+              hintText: hint,
+              hintStyle: const TextStyle(color: Colors.black26, fontSize: 13),
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.all(18),
+            ),
+          ),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Colors.black, width: 1.2),
+      ],
+    );
+  }
+
+  Widget _buildPrimaryButton(String text) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton(
+        onPressed: () {},
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          elevation: 0,
         ),
+        child: Text(text, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
       ),
     );
   }
