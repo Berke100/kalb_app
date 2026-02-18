@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../core/enums/user_role.dart';
 import '../auth/login_page.dart';
+import '../main_screen.dart'; // ✅ Merkezi yönetim ekranı
 import '../home/student_main_container.dart'; 
 import '../home/employer_home_page.dart';
 
@@ -21,7 +22,7 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     
-    // 🎭 Animasyon Ayarları
+    // 🎭 Animasyon Ayarları: 1.5 saniye süren yumuşak bir geçiş
     _controller = AnimationController(
       vsync: this, 
       duration: const Duration(milliseconds: 1500)
@@ -36,14 +37,14 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
   }
 
   Future<void> _navigateToNext() async {
-    // ⏳ Logonun hafızalara kazınması için minimum bekleme süresi
+    // ⏳ Logonun ve markanın akılda kalması için minimum bekleme
     await Future.delayed(const Duration(milliseconds: 2500)); 
     
     if (!mounted) return;
 
     final auth = context.read<AuthProvider>();
 
-    // 🔥 Firebase verilerinin (userModel, role) hazır olduğundan emin oluyoruz
+    // 🔥 Firebase verilerinin (userModel, role) tam yüklenmesini bekleyen güvenlik döngüsü
     int attempts = 0;
     while (auth.isLoading && attempts < 15) {
       await Future.delayed(const Duration(milliseconds: 200));
@@ -52,7 +53,7 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
 
     if (!mounted) return;
 
-    // 🚀 Oturum ve Rol Bazlı Yönlendirme
+    // 🚀 Oturum Durumuna Göre Yönlendirme
     if (!auth.isLoggedIn) {
       _goToPage(const LoginPage());
     } else {
@@ -61,13 +62,15 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
   }
 
   void _handleRoleBasedNavigation(AuthProvider auth) {
+    // Navigasyon rotasını belirle
     Widget targetPage;
     
-    // Enum bazlı kontrol: student mı employer mı?
     if (auth.role == UserRole.student) {
-      targetPage = const StudentMainContainer();
+      // Öğrenciler için BottomNavigationBar içeren ana yapı
+      targetPage = const MainScreen(); 
     } else if (auth.role == UserRole.employer) {
-      targetPage = const EmployerHomePage();
+      // İşverenler için özelleştirilmiş ana sayfa veya ana yapı
+      targetPage = const MainScreen(); 
     } else {
       targetPage = const LoginPage();
     }
@@ -80,7 +83,7 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
       Navigator.pushAndRemoveUntil(
         context, 
         MaterialPageRoute(builder: (_) => page),
-        (route) => false,
+        (route) => false, // Geri dönüşü engellemek için stack'i temizle
       );
     }
   }
@@ -94,26 +97,25 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black, // ⚫ Tam siyah asalet
+      backgroundColor: Colors.black, // ⚫ Saf siyah asalet
       body: Center(
         child: FadeTransition(
           opacity: _fadeAnimation,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // 🔳 AÇILIŞ LOGOSU (k.png)
+              // 🔳 MARKANIN KALBİ: AÇILIŞ LOGOSU
               Image.asset(
                 'assets/images/k.png', 
                 width: 65, 
                 fit: BoxFit.contain,
-                // Resim yüklenemezse veya bulunamazsa ikon göster
                 errorBuilder: (context, error, stackTrace) => 
                     const Icon(Icons.favorite, color: Colors.white, size: 40),
               ),
               
               const SizedBox(height: 60),
               
-              // 📏 Minimalist Yükleme Göstergesi
+              // 📏 Minimalist Yükleme Göstergesi (Tek bir çizgi)
               const SizedBox(
                 width: 30,
                 height: 1.2,
@@ -125,14 +127,14 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
               
               const SizedBox(height: 40),
               
-              // 🖋️ Alt Metin
+              // 🖋️ Slogan: Geniş harf arası mesafe ile premium hissiyat
               const Text(
                 "KAMPÜSÜN KALBİ",
                 style: TextStyle(
                   color: Colors.white24,
                   fontSize: 9,
                   fontWeight: FontWeight.w400,
-                  letterSpacing: 8, // Geniş harf arası mesafe premium hissettirir
+                  letterSpacing: 8,
                 ),
               ),
             ],

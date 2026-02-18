@@ -1,37 +1,52 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../models/notification_model.dart';
 
 class NotificationProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  int _unreadCount = 0;
-  int get unreadCount => _unreadCount;
 
-  // 🔔 Bildirimleri dinle ve okunmamış sayısını güncelle
-  void listenToNotifications(String userId) {
-    _firestore
+  // ✅ HATA DÜZELTİLDİ: NotificationsPage'in beklediği 'getNotifications' metodu
+  Stream<List<QueryDocumentSnapshot>> getNotifications(String userId) {
+    return _firestore
         .collection('users')
         .doc(userId)
         .collection('notifications')
-        .where('isRead', isEqualTo: false)
+        .orderBy('timestamp', descending: true)
         .snapshots()
-        .listen((snapshot) {
-      _unreadCount = snapshot.docs.length;
-      notifyListeners();
-    });
+        .map((snapshot) => snapshot.docs);
   }
 
-  // ✅ Tümünü okundu işaretle
-  Future<void> markAllAsRead(String userId) async {
-    final docs = await _firestore
-        .collection('users')
-        .doc(userId)
-        .collection('notifications')
-        .where('isRead', isEqualTo: false)
-        .get();
+  // ✅ HATA DÜZELTİLDİ: Bildirimi okundu olarak işaretleme
+  Future<void> markAsRead(String userId, String notificationId) async {
+    try {
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('notifications')
+          .doc(notificationId)
+          .update({'isRead': true});
+    } catch (e) {
+      debugPrint("Bildirim okuma hatası: $e");
+    }
+  }
 
-    for (var doc in docs.docs) {
-      await doc.reference.update({'isRead': true});
+  // ✅ HATA DÜZELTİLDİ: Tüm bildirimleri okundu olarak işaretleme
+  Future<void> markAllAsRead(String userId) async {
+    try {
+      final batch = _firestore.batch();
+      final query = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('notifications')
+          .where('isRead', isEqualTo: false)
+          .get();
+
+      for (var doc in query.docs) {
+        batch.update(doc.reference, {'isRead': true});
+      }
+      await batch.commit();
+      notifyListeners();
+    } catch (e) {
+      debugPrint("Tümünü okuma hatası: $e");
     }
   }
 }

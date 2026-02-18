@@ -3,12 +3,12 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/wallet_provider.dart';
-import '../../../core/enums/user_role.dart'; // ✅ Rol kontrolü için eklendi
+import '../../../core/enums/user_role.dart';
 import 'payment_page.dart';
 import 'withdraw_page.dart';
 import '../../widgets/kalb_dialog.dart';
 import '../../widgets/kalb_empty_state.dart';
-import '../../widgets/pin_security_sheet.dart';
+import '../../widgets/pin_entry_dialog.dart';
 
 class WalletPage extends StatefulWidget {
   const WalletPage({super.key});
@@ -31,27 +31,45 @@ class _WalletPageState extends State<WalletPage> {
     }
   }
 
+  // ✅ PIN Doğrulamalı Para Çekme Akışı
   Future<void> _handleWithdraw(double balance) async {
-    final bool? isPinCorrect = await PinSecuritySheet.show(context);
+    final auth = context.read<AuthProvider>();
 
-    if (isPinCorrect == true) {
-      if (mounted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => WithdrawPage(currentBalance: balance)),
-        );
-      }
-    } else if (isPinCorrect == false) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Hatalı PIN kodu!"),
-            backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+    // 1. PIN Belirlenmiş mi kontrol et
+    if (auth.userModel?.transactionPin == null) {
+      KalbDialog.show(
+        context: context,
+        title: "PIN BELİRLENMEMİŞ",
+        message: "İşlem yapabilmek için profil ayarlarından bir işlem PIN'i oluşturmalısınız.",
+      );
+      return;
     }
+
+    // 2. PIN Diyaloğunu Aç
+    showDialog(
+      context: context,
+      builder: (context) => PinEntryDialog(
+        onConfirm: (enteredPin) {
+          // 3. PIN Doğrula
+          if (auth.verifyPin(enteredPin)) {
+            if (mounted) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => WithdrawPage(currentBalance: balance)),
+              );
+            }
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text("Hatalı PIN kodu!"),
+                backgroundColor: Colors.red,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+        },
+      ),
+    );
   }
 
   @override
@@ -144,7 +162,6 @@ class _WalletPageState extends State<WalletPage> {
           const SizedBox(height: 32),
           Row(
             children: [
-              // 💳 YÜKLE BUTONU (İşveren için ana buton)
               Expanded(
                 child: ElevatedButton(
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentPage())),
@@ -159,7 +176,6 @@ class _WalletPageState extends State<WalletPage> {
                 ),
               ),
               const SizedBox(width: 12),
-              // 💸 PARA ÇEK / ONAY BUTONU
               Expanded(
                 child: OutlinedButton(
                   onPressed: () {
@@ -170,10 +186,9 @@ class _WalletPageState extends State<WalletPage> {
                         message: "İşlem yapabilmek için hesabınızın onaylı olması gerekmektedir.",
                       );
                     } else if (isEmployer) {
-                       // İşveren için belki 'Fatura Talebi' veya 'Geçmişi İndir' gibi bir aksiyon eklenebilir
                        KalbDialog.show(context: context, title: "BİLGİ", message: "İşveren bakiye iadesi için destek ile iletişime geçiniz.");
                     } else {
-                      _handleWithdraw(balance);
+                      _handleWithdraw(balance); // 👈 PIN Kontrollü fonksiyon
                     }
                   },
                   style: OutlinedButton.styleFrom(
@@ -194,8 +209,8 @@ class _WalletPageState extends State<WalletPage> {
   }
 
   Widget _buildTransactionItem(dynamic tx) {
-    final bool isTopUp = tx.type == 'top-up';
-    final bool isPaymentOut = tx.type == 'payment-out'; // İşverenin öğrenciye yaptığı ödeme
+    final bool isIncome = tx.type == 'top-up' || tx.type == 'transfer_received';
+    final bool isExpense = tx.type == 'withdraw' || tx.type == 'transfer_sent' || tx.type == 'payment';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
@@ -204,12 +219,12 @@ class _WalletPageState extends State<WalletPage> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: isTopUp ? const Color(0xFFF0FDF4) : (isPaymentOut ? const Color(0xFFFFF1F2) : const Color(0xFFF9F9F9)),
+              color: isIncome ? const Color(0xFFF0FDF4) : (isExpense ? const Color(0xFFFFF1F2) : const Color(0xFFF9F9F9)),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(
-              isTopUp ? Icons.add_business_rounded : (isPaymentOut ? Icons.call_made_rounded : Icons.remove_rounded),
-              color: isTopUp ? Colors.green.shade700 : (isPaymentOut ? Colors.red.shade700 : Colors.black),
+              isIncome ? Icons.south_west_rounded : (isExpense ? Icons.north_east_rounded : Icons.remove_rounded),
+              color: isIncome ? Colors.green.shade700 : (isExpense ? Colors.red.shade700 : Colors.black),
               size: 20,
             ),
           ),
@@ -223,18 +238,19 @@ class _WalletPageState extends State<WalletPage> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 0.5)),
                 const SizedBox(height: 4),
-                Text(DateFormat('dd MMMM yyyy HH:mm', 'tr').format(tx.createdAt), 
+                // Tarih formatı için null check
+                Text(tx.createdAt != null ? DateFormat('dd MMMM yyyy HH:mm', 'tr').format(tx.createdAt) : "", 
                   style: TextStyle(fontSize: 10, color: Colors.grey.shade400, fontWeight: FontWeight.w600)),
               ],
             ),
           ),
           const SizedBox(width: 8),
           Text(
-            "${isTopUp ? '+' : '-'}₺${tx.amount.toStringAsFixed(2)}",
+            "${isIncome ? '+' : '-'}₺${tx.amount.toStringAsFixed(2)}",
             style: TextStyle(
               fontWeight: FontWeight.w900, 
               fontSize: 14, 
-              color: isTopUp ? Colors.green.shade700 : (isPaymentOut ? Colors.red.shade700 : Colors.black)
+              color: isIncome ? Colors.black : (isExpense ? Colors.red.shade700 : Colors.black)
             ),
           ),
         ],

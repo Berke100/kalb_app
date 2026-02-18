@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; 
 import 'package:provider/provider.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../models/job.dart';
 import '../../../providers/application_provider.dart';
 import '../../../providers/auth_provider.dart';
@@ -30,6 +31,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
     final userId = context.read<AuthProvider>().userId;
     if (userId != null) {
       final appProvider = context.read<ApplicationProvider>();
+      // ✅ Provider'daki kontrol metodu çağrılıyor
       final status = await appProvider.hasUserApplied(widget.job.id, userId);
       if (mounted) {
         setState(() {
@@ -91,6 +93,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: Text(
@@ -98,6 +101,7 @@ class _JobDetailPageState extends State<JobDetailPage> {
                           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: -0.5),
                         ),
                       ),
+                      const SizedBox(width: 12),
                       Text(
                         "₺${widget.job.wage}",
                         style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
@@ -105,37 +109,18 @@ class _JobDetailPageState extends State<JobDetailPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  
-                  Row(
-                    children: [
-                      const Icon(Icons.near_me_rounded, size: 14, color: Colors.black54),
-                      const SizedBox(width: 6),
-                      Text(
-                        widget.job.distanceKm != null 
-                          ? "${widget.job.distanceKm!.toStringAsFixed(1)} km mesafede" 
-                          : "Konum hesaplanıyor...", 
-                        style: const TextStyle(color: Colors.black54, fontSize: 13, fontWeight: FontWeight.w600)
-                      ),
-                      const SizedBox(width: 16),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(6)),
-                        child: Text(
-                          widget.job.type.toUpperCase(), 
-                          style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900)
-                        ),
-                      ),
-                    ],
-                  ),
-                  
-                  const SizedBox(height: 40),
+                  _buildTags(),
+                  const SizedBox(height: 32),
+                  const Text("KONUM", style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Colors.grey)),
+                  const SizedBox(height: 12),
+                  _buildStaticMap(),
+                  const SizedBox(height: 32),
                   const Text("İŞ AÇIKLAMASI", style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Colors.grey)),
                   const SizedBox(height: 16),
                   Text(
                     widget.job.description,
                     style: const TextStyle(fontSize: 15, height: 1.6, color: Colors.black87, fontWeight: FontWeight.w500),
                   ),
-                  
                   const SizedBox(height: 40),
                   _buildEmployerCard(context),
                   const SizedBox(height: 40),
@@ -145,6 +130,58 @@ class _JobDetailPageState extends State<JobDetailPage> {
           ),
           _buildApplyButton(context),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTags() {
+    return Wrap(
+      spacing: 8,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(6)),
+          child: Text(
+            widget.job.type.toUpperCase(), 
+            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900)
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(6)),
+          child: Text(
+            widget.job.category.toUpperCase(), 
+            style: const TextStyle(color: Colors.black, fontSize: 9, fontWeight: FontWeight.w900)
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStaticMap() {
+    return Container(
+      height: 160,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.grey.shade100),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: GoogleMap(
+          initialCameraPosition: CameraPosition(
+            target: LatLng(widget.job.latitude, widget.job.longitude), 
+            zoom: 14
+          ),
+          markers: {
+            Marker(
+              markerId: const MarkerId("job_loc"), 
+              position: LatLng(widget.job.latitude, widget.job.longitude)
+            )
+          },
+          liteModeEnabled: true, // ✅ Performans için Lite Mode
+          zoomControlsEnabled: false,
+          mapToolbarEnabled: false,
+        ),
       ),
     );
   }
@@ -159,11 +196,13 @@ class _JobDetailPageState extends State<JobDetailPage> {
       ),
       child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(12)),
-            child: const Icon(Icons.business_rounded, color: Colors.white, size: 20),
+          CircleAvatar(
+            backgroundColor: Colors.black,
+            radius: 24,
+            child: Text(
+              widget.job.employerName[0].toUpperCase(),
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -188,11 +227,10 @@ class _JobDetailPageState extends State<JobDetailPage> {
           ),
           IconButton(
             onPressed: () {
-              // ✅ HATA ÇÖZÜLDÜ: 'receiverName' parametresi eklendi
               Navigator.push(context, MaterialPageRoute(
                 builder: (_) => ChatDetailPage(
                   receiverId: widget.job.employerId, 
-                  receiverName: widget.job.employerName, // Artık hata vermez
+                  receiverName: widget.job.employerName, 
                   jobTitle: widget.job.title
                 )
               ));
@@ -208,6 +246,20 @@ class _JobDetailPageState extends State<JobDetailPage> {
     final auth = context.watch<AuthProvider>();
     final isUserVerified = auth.userModel?.isVerified ?? false; 
 
+    Color btnColor = Colors.black;
+    String btnText = "ŞİMDİ BAŞVUR";
+
+    if (_isChecking) {
+      btnText = "KONTROL EDİLİYOR...";
+      btnColor = Colors.grey;
+    } else if (_isApplied) {
+      btnText = "BAŞVURU YAPILDI";
+      btnColor = Colors.grey.shade400;
+    } else if (!isUserVerified) {
+      btnText = "HESABINI DOĞRULA";
+      btnColor = Colors.orange.shade900;
+    }
+
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
       decoration: BoxDecoration(
@@ -221,47 +273,40 @@ class _JobDetailPageState extends State<JobDetailPage> {
                 if (!isUserVerified) {
                   KalbDialog.show(
                     context: context,
-                    title: "HESAP DOĞRULANMADI",
-                    message: "İş başvurusu yapabilmek için profilinden öğrenci belgeni yüklemeli ve onay beklemelisin.",
+                    title: "DOĞRULAMA GEREKLİ",
+                    message: "İş başvurusu yapabilmek için önce profilinden hesabını doğrulamalısın.",
                   );
                   return;
                 }
 
-                final userId = auth.userId;
-                final userName = auth.userName ?? "Öğrenci";
-
-                if (userId == null) return;
-
                 try {
-                  await context.read<ApplicationProvider>().applyToJob(widget.job, userId, userName);
+                  await context.read<ApplicationProvider>().applyToJob(
+                    widget.job, 
+                    auth.userId!, 
+                    auth.userName ?? "Öğrenci"
+                  );
                   if (mounted) {
                     setState(() => _isApplied = true);
                     KalbDialog.show(
                       context: context,
-                      title: "BAŞVURU GÖNDERİLDİ",
-                      message: "İşveren başvurunu inceledikten sonra seninle iletişime geçecek.",
+                      title: "TEBRİKLER",
+                      message: "Başvurunuz işverene iletildi.",
                     );
                   }
                 } catch (e) {
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Hata: $e"), backgroundColor: Colors.red));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Hata: $e")));
                   }
                 }
               },
         style: ElevatedButton.styleFrom(
-          backgroundColor: (!isUserVerified && !_isApplied) 
-              ? Colors.orange.shade900 
-              : (_isApplied ? Colors.grey.shade400 : Colors.black),
+          backgroundColor: btnColor,
           minimumSize: const Size(double.infinity, 58),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           elevation: 0,
         ),
         child: Text(
-          _isChecking 
-              ? "KONTROL EDİLİYOR..." 
-              : (!isUserVerified && !_isApplied 
-                  ? "HESABINI DOĞRULA" 
-                  : (_isApplied ? "BAŞVURU YAPILDI" : "ŞİMDİ BAŞVUR")), 
+          btnText, 
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 1)
         ),
       ),

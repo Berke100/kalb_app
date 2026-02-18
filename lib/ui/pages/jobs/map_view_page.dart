@@ -3,7 +3,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/job_provider.dart';
 import '../../../models/job.dart';
-import '../home/job_detail_page.dart'; // ⚠️ Yolun doğruluğunu kontrol et (Örn: ../jobs/job_detail_page.dart olabilir)
+import 'job_detail_page.dart'; // ⚠️ Yolun doğruluğunu kontrol et (Örn: ../jobs/job_detail_page.dart olabilir)
 
 class MapViewPage extends StatefulWidget {
   const MapViewPage({super.key});

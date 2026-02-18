@@ -6,6 +6,8 @@ import '../../../providers/application_provider.dart';
 import '../../widgets/kalb_dialog.dart';
 import '../../widgets/kalb_empty_state.dart';
 import '../chat/chat_detail_page.dart'; 
+import '../../widgets/pin_entry_dialog.dart';
+import '../../../providers/auth_provider.dart';
 
 class EmployerJobApplicationsPage extends StatelessWidget {
   final Job job;
@@ -32,17 +34,17 @@ class EmployerJobApplicationsPage extends StatelessWidget {
         ),
         centerTitle: true,
       ),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('applications')
-            .where('jobId', isEqualTo: job.id)
-            .snapshots(),
+      body: StreamBuilder<List<dynamic>>(
+        // ✅ GÜNCELLENDİ: Provider'daki yeni isimlendirme kullanıldı
+        stream: ap.getApplicationsForJob(job.id),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2));
           }
           
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+          final apps = snapshot.data ?? [];
+
+          if (apps.isEmpty) {
             return const KalbEmptyState(
               title: "HENÜZ BAŞVURU YOK",
               subtitle: "Bu ilan için henüz bir başvuru yapılmadı.\nİlanın öne çıkması için bekleyebilirsin.",
@@ -50,17 +52,12 @@ class EmployerJobApplicationsPage extends StatelessWidget {
             );
           }
 
-          final docs = snapshot.data!.docs;
-
           return ListView.builder(
             padding: const EdgeInsets.symmetric(vertical: 12),
-            itemCount: docs.length,
+            itemCount: apps.length,
             itemBuilder: (context, index) {
-              final data = docs[index].data() as Map<String, dynamic>;
-              final String appId = docs[index].id;
-              final String status = data['status'] ?? 'pending';
-
-              return _buildApplicationCard(context, data, appId, status, ap);
+              final app = apps[index];
+              return _buildApplicationCard(context, app, ap);
             },
           );
         },
@@ -68,10 +65,12 @@ class EmployerJobApplicationsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildApplicationCard(BuildContext context, Map<String, dynamic> app, String appId, String status, ApplicationProvider ap) {
-    bool isPending = status == 'pending';
-    bool isAccepted = status == 'accepted';
-    bool isCompleted = status == 'completed';
+  Widget _buildApplicationCard(BuildContext context, dynamic app, ApplicationProvider ap) {
+    // Application modelindeki status'e göre UI değişimi
+    bool isPending = app.status == 'pending';
+    bool isAccepted = app.status == 'approved' || app.status == 'accepted';
+    bool isCompleted = app.status == 'completed';
+    bool isRejected = app.status == 'rejected';
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -81,7 +80,7 @@ class EmployerJobApplicationsPage extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFF5F5F5)),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))
+          BoxShadow(color: Colors.black.withOpacity(0.01), blurRadius: 10, offset: const Offset(0, 4))
         ],
       ),
       child: Column(
@@ -103,7 +102,7 @@ class EmployerJobApplicationsPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      (app['studentName'] ?? "İSİMSİZ ÖĞRENCİ").toString().toUpperCase(), 
+                      (app.studentName ?? "İSİMSİZ ÖĞRENCİ").toUpperCase(), 
                       style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: -0.2)
                     ),
                     const SizedBox(height: 4),
@@ -118,8 +117,8 @@ class EmployerJobApplicationsPage extends StatelessWidget {
                     context, 
                     MaterialPageRoute(
                       builder: (_) => ChatDetailPage(
-                        receiverId: app['studentId'], 
-                        receiverName: app['studentName'] ?? "Öğrenci", // ✅ Artık tanımlı
+                        receiverId: app.studentId, 
+                        receiverName: app.studentName ?? "Öğrenci",
                         jobTitle: job.title,
                       ),
                     ),
@@ -134,22 +133,16 @@ class EmployerJobApplicationsPage extends StatelessWidget {
           ),
           
           if (isCompleted)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              width: double.infinity,
-              decoration: BoxDecoration(color: const Color(0xFFF0FDF4), borderRadius: BorderRadius.circular(12)),
-              child: const Center(
-                child: Text("İŞ TAMAMLANDI VE ÖDENDİ ✅", 
-                  style: TextStyle(color: Colors.green, fontWeight: FontWeight.w900, fontSize: 10, letterSpacing: 0.5))
-              ),
-            )
+            _buildInfoBadge("İŞ TAMAMLANDI VE ÖDENDİ ✅", Colors.green)
+          else if (isRejected)
+            _buildInfoBadge("BAŞVURU REDDEDİLDİ", Colors.red)
           else
             Row(
               children: [
                 if (isPending)
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => ap.updateApplicationStatus(applicationId: appId, status: 'rejected'),
+                      onPressed: () => ap.updateApplicationStatus(app.id, 'rejected'),
                       style: OutlinedButton.styleFrom(
                         side: const BorderSide(color: Color(0xFFEEEEEE)),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -164,9 +157,9 @@ class EmployerJobApplicationsPage extends StatelessWidget {
                   child: ElevatedButton(
                     onPressed: () {
                       if (isAccepted) {
-                        _confirmPayment(context, appId, app['studentId'], ap);
+                        _showPaymentFlow(context, app, ap);
                       } else {
-                        ap.updateApplicationStatus(applicationId: appId, status: 'accepted');
+                        ap.updateApplicationStatus(app.id, 'approved');
                       }
                     },
                     style: ElevatedButton.styleFrom(
@@ -174,7 +167,7 @@ class EmployerJobApplicationsPage extends StatelessWidget {
                       minimumSize: const Size(0, 52),
                     ),
                     child: Text(
-                      isAccepted ? "İŞİ ONAYLA VE ÖDE" : "BAŞVURUYU KABUL ET",
+                      isAccepted ? "İŞİ BİTİR VE ÖDEME YAP" : "BAŞVURUYU KABUL ET",
                       style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
                     ),
                   ),
@@ -186,18 +179,62 @@ class EmployerJobApplicationsPage extends StatelessWidget {
     );
   }
 
-  void _confirmPayment(BuildContext context, String appId, String studentId, ApplicationProvider ap) {
+  Widget _buildInfoBadge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      width: double.infinity,
+      decoration: BoxDecoration(color: color.withOpacity(0.05), borderRadius: BorderRadius.circular(12)),
+      child: Center(
+        child: Text(text, 
+          style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 10, letterSpacing: 0.5))
+      ),
+    );
+  }
+
+  // ✅ GÜNCELLENDİ: Ödeme yaparken PIN soran güvenli akış
+  void _showPaymentFlow(BuildContext context, dynamic app, ApplicationProvider ap) {
+    final auth = context.read<AuthProvider>();
+
+    // PIN Kontrolü
+    if (auth.userModel?.transactionPin == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Lütfen önce işlem PIN'i belirleyin."))
+      );
+      return;
+    }
+
     KalbDialog.show(
       context: context,
       title: "ÖDEME ONAYI",
-      message: "Öğrencinin işi bitirdiğini onaylıyor musunuz? ₺${job.wage} ödeme cüzdanınızdan aktarılacaktır.",
-      onPressed: () async {
-        Navigator.pop(context);
-        await ap.completeJob(
-          applicationId: appId,
-          jobId: job.id,
-          studentId: studentId,
-          wage: job.wage,
+      message: "${app.studentName} kişisine ₺${job.wage} tutarında ödeme yapılacaktır. Onaylıyor musunuz?",
+      onPressed: () {
+        Navigator.pop(context); // İlk diyaloğu kapat
+        
+        // 🛡️ PIN Sorgusu
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => PinEntryDialog(
+            onConfirm: (pin) async {
+              if (auth.verifyPin(pin)) {
+                await ap.completeJob(
+                  applicationId: app.id,
+                  jobId: job.id,
+                  studentId: app.studentId,
+                  wage: job.wage,
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("Ödeme başarıyla gönderildi!"), backgroundColor: Colors.green),
+                  );
+                }
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text("Hatalı PIN!"), backgroundColor: Colors.red),
+                );
+              }
+            },
+          ),
         );
       },
     );

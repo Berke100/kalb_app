@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-// ✅ DOĞRU YOLLAR: Bir üst klasöre (pages), oradan bir üste (ui), oradan providers'a.
 import '../../../providers/auth_provider.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../widgets/kalb_dialog.dart';
@@ -14,13 +13,23 @@ class PaymentPage extends StatefulWidget {
 
 class _PaymentPageState extends State<PaymentPage> {
   final _amountController = TextEditingController();
+  final _cardHolderController = TextEditingController();
+  final _cardNumberController = TextEditingController();
   bool _isLoading = false;
 
   Future<void> _handleTopUp() async {
     final amount = double.tryParse(_amountController.text);
+    
     if (amount == null || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Lütfen geçerli bir tutar girin.")),
+      );
+      return;
+    }
+
+    if (_cardNumberController.text.length < 16) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Geçersiz kart numarası.")),
       );
       return;
     }
@@ -31,14 +40,16 @@ class _PaymentPageState extends State<PaymentPage> {
     final walletProvider = context.read<WalletProvider>();
 
     try {
-      // 💳 DEMO ÖDEME SİSTEMİ: Gerçekte buraya Iyzico vb. entegrasyonu gelir.
-      await walletProvider.addMoney(
+      final lastFour = _cardNumberController.text.substring(_cardNumberController.text.length - 4);
+      
+      final success = await walletProvider.processPayment(
         userId: authProvider.userId!,
         amount: amount,
-        description: "Bakiye Yükleme (Kredi Kartı)",
+        cardHolder: _cardHolderController.text.isEmpty ? "İsimsiz Kart" : _cardHolderController.text.toUpperCase(),
+        lastFourDigits: lastFour,
       );
 
-      if (mounted) {
+      if (mounted && success) {
         KalbDialog.show(
           context: context,
           title: "BAKİYE YÜKLENDİ",
@@ -74,28 +85,30 @@ class _PaymentPageState extends State<PaymentPage> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(32.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text("YÜKLENECEK TUTAR (₺)", 
               style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1.2)),
-            const SizedBox(height: 12),
             TextField(
               controller: _amountController,
               keyboardType: TextInputType.number,
-              autofocus: true,
               style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900),
               decoration: const InputDecoration(
                 hintText: "0.00",
                 border: InputBorder.none,
                 prefixText: "₺",
-                prefixStyle: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: Colors.black),
               ),
             ),
-            const Divider(height: 40, thickness: 1.5),
-            const Spacer(),
+            const SizedBox(height: 20),
+            _buildSectionTitle("KART BİLGİLERİ"),
+            const SizedBox(height: 16),
+            _buildField("KART ÜZERİNDEKİ İSİM", _cardHolderController, hint: "AD SOYAD"),
+            const SizedBox(height: 16),
+            _buildField("KART NUMARASI", _cardNumberController, hint: "0000 0000 0000 0000", isNumber: true, length: 16),
+            const SizedBox(height: 40),
             _isLoading
                 ? const Center(child: CircularProgressIndicator(color: Colors.black))
                 : ElevatedButton(
@@ -110,6 +123,37 @@ class _PaymentPageState extends State<PaymentPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title) {
+    return Text(
+      title, 
+      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 1)
+    );
+  }
+
+  Widget _buildField(String label, TextEditingController ctrl, {String? hint, bool isNumber = false, int? length}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label, 
+          style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Colors.grey.shade400)
+        ),
+        TextField(
+          controller: ctrl,
+          keyboardType: isNumber ? TextInputType.number : TextInputType.text,
+          maxLength: length,
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: TextStyle(color: Colors.grey.shade200, fontSize: 14),
+            counterText: "",
+            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey.shade100)),
+            focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.black)),
+          ),
+        ),
+      ],
     );
   }
 }

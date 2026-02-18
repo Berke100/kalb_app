@@ -6,15 +6,25 @@ import '../models/job.dart';
 class ApplicationProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  List<Application> _applications = [];
-  List<Application> get applications => _applications;
-  
   bool _isLoading = false;
   bool get isLoading => _isLoading;
 
-  /// 🎓 ÖĞRENCİ: Kendi başvurularını anlık dinler
-  /// ✅ RÖTUŞ: UI'daki 'userApplicationsStream' hatasını çözmek için isim eşlendi.
-  Stream<List<Application>> userApplicationsStream(String studentId) {
+  // --- 📊 İSTATİSTİK METOTLARI ---
+
+  /// Belirli bir ilana yapılan toplam başvuru sayısını canlı (Stream) olarak getirir.
+  /// EmployerJobsPage içindeki hata bu metotla çözülür.
+  Stream<int> getApplicationCount(String jobId) {
+    return _firestore
+        .collection('applications')
+        .where('jobId', isEqualTo: jobId)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.length);
+  }
+
+  // --- 🎓 ÖĞRENCİ METOTLARI ---
+
+  /// Öğrencinin kendi başvurularını tarih sırasına göre canlı dinler.
+  Stream<List<Application>> getUserApplications(String studentId) {
     return _firestore
         .collection('applications')
         .where('studentId', isEqualTo: studentId)
@@ -24,17 +34,7 @@ class ApplicationProvider extends ChangeNotifier {
             snapshot.docs.map((doc) => Application.fromFirestore(doc)).toList());
   }
 
-  /// 💼 İŞVEREN: İlana gelen başvuruları canlı dinlemek için
-  Stream<List<Application>> jobApplicationsStream(String jobId) {
-    return _firestore
-        .collection('applications')
-        .where('jobId', isEqualTo: jobId)
-        .snapshots()
-        .map((snapshot) =>
-            snapshot.docs.map((doc) => Application.fromFirestore(doc)).toList());
-  }
-
-  /// 🔍 Kullanıcı bu işe başvurdu mu?
+  /// Kullanıcı bu işe daha önce başvurdu mu kontrol eder.
   Future<bool> hasUserApplied(String jobId, String studentId) async {
     final snap = await _firestore
         .collection('applications')
@@ -45,17 +45,13 @@ class ApplicationProvider extends ChangeNotifier {
     return snap.docs.isNotEmpty;
   }
 
-  /// 📝 YENİ BAŞVURU YAP
+  /// İş ilanı detay sayfasından başvuru yapar.
   Future<void> applyToJob(Job job, String userId, String userName) async {
     _isLoading = true;
     notifyListeners();
 
     try {
-      if (await hasUserApplied(job.id, userId)) {
-        _isLoading = false;
-        notifyListeners();
-        return;
-      }
+      if (await hasUserApplied(job.id, userId)) return;
 
       final doc = _firestore.collection('applications').doc();
 
@@ -75,6 +71,7 @@ class ApplicationProvider extends ChangeNotifier {
       await _firestore.runTransaction((transaction) async {
         transaction.set(doc, applicationData);
 
+        // İşverene bildirim gönder (Alt koleksiyon yapısı)
         DocumentReference empNotifyRef = _firestore
             .collection('users')
             .doc(job.employerId)
@@ -83,7 +80,7 @@ class ApplicationProvider extends ChangeNotifier {
 
         transaction.set(empNotifyRef, {
           'title': 'Yeni Başvuru! 📝',
-          'body': '"${job.title}" ilanı için yeni bir başvuru aldınız.',
+          'body': '"${job.title}" ilanı için ${userName.toUpperCase()} başvurdu.',
           'timestamp': FieldValue.serverTimestamp(),
           'isRead': false,
           'type': 'application',
@@ -99,11 +96,20 @@ class ApplicationProvider extends ChangeNotifier {
     }
   }
 
-  /// ⚙️ DURUM GÜNCELLE (Kabul Et / Reddet)
-  Future<void> updateApplicationStatus({
-    required String applicationId,
-    required String status, 
-  }) async {
+  // --- 💼 İŞVEREN METOTLARI ---
+
+  /// Bir ilana gelen başvuruları İşveren Paneli için canlı dinler.
+  Stream<List<Application>> getApplicationsForJob(String jobId) {
+    return _firestore
+        .collection('applications')
+        .where('jobId', isEqualTo: jobId)
+        .snapshots()
+        .map((snapshot) =>
+            snapshot.docs.map((doc) => Application.fromFirestore(doc)).toList());
+  }
+
+  /// İşverenin öğrenciyi kabul etmesi veya reddetmesi.
+  Future<void> updateApplicationStatus(String applicationId, String status) async {
     try {
       await _firestore.collection('applications').doc(applicationId).update({
         'status': status,
@@ -111,10 +117,13 @@ class ApplicationProvider extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       debugPrint("Durum güncelleme hatası: $e");
+      rethrow;
     }
   }
 
-  /// 🏁 İŞİ TAMAMLA VE ÖDEME YAP
+  // --- 🏁 FİNALİZASYON ---
+
+  /// İşi başarıyla tamamlar ve öğrencinin cüzdanına parayı aktarır.
   Future<void> completeJob({
     required String applicationId,
     required String jobId,
@@ -122,6 +131,7 @@ class ApplicationProvider extends ChangeNotifier {
     required String wage,
   }) async {
     try {
+      // Ücreti double formatına temizleyerek çevir (₺ sembolü vb. varsa temizler)
       final double miktar = double.tryParse(wage.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0.0;
 
       await _firestore.runTransaction((transaction) async {
@@ -129,20 +139,23 @@ class ApplicationProvider extends ChangeNotifier {
         DocumentReference jobRef = _firestore.collection('jobs').doc(jobId);
         DocumentReference walletRef = _firestore.collection('wallets').doc(studentId);
 
+        // 1. Durumları güncelle
         transaction.update(appRef, {'status': 'completed'});
         transaction.update(jobRef, {'status': 'completed'}); 
 
+        // 2. Öğrenci cüzdanına parayı ekle
         transaction.set(walletRef, {
           'balance': FieldValue.increment(miktar),
           'lastUpdate': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
+        // 3. Cüzdan hareketlerine (transactions) gelir kaydı ekle
         DocumentReference historyRef = walletRef.collection('transactions').doc();
         transaction.set(historyRef, {
           'description': 'İş Tamamlandı Ödemesi',
           'amount': miktar,
           'createdAt': FieldValue.serverTimestamp(),
-          'type': 'income',
+          'type': 'transfer_received', // Cüzdan sayfasıyla uyumlu tip
           'status': 'success',
         });
       });

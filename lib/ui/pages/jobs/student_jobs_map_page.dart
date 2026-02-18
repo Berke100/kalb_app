@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../providers/job_provider.dart';
 import '../../../core/constants/map_style.dart';
 import '../../../models/job.dart';
-import '../home/job_detail_page.dart';
+import 'job_detail_page.dart';
 
 class StudentJobsMapPage extends StatefulWidget {
   const StudentJobsMapPage({super.key});

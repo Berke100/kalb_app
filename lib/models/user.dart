@@ -10,10 +10,20 @@ class User {
   final String? department;
   final double wallet;
   
-  // 🔥 Yeni eklenen alanlar (Rating & Verification)
-  final bool isVerified;    // Kağan onayladığında true olacak
-  final double totalStars;  // Toplam alınan yıldız miktarı
-  final int reviewCount;    // Kaç kişi puan verdi?
+  // 📄 Belge Doğrulama (KYC)
+  final bool isDocUploaded;
+  final String? docUrl;
+  final bool isVerified;
+
+  // ⭐ Puanlama Sistemi
+  final double totalStars;
+  final int reviewCount;
+
+  // 🔒 Güvenlik (Yeni eklendi)
+  final String? transactionPin; 
+  
+  // 🕒 Takip & Loglama
+  final DateTime? createdAt;
 
   User({
     required this.id,
@@ -24,20 +34,24 @@ class User {
     this.university,
     this.department,
     this.wallet = 0.0,
+    this.isDocUploaded = false,
+    this.docUrl,
     this.isVerified = false,
     this.totalStars = 0.0,
     this.reviewCount = 0,
+    this.transactionPin,
+    this.createdAt,
   });
 
-  // ✅ Getter'lar: Kodun diğer kısımlarıyla tam uyum sağlar
+  // --- Getters ---
   String get fullName => name;
   String get uid => id;
-  
-  // ✅ Ortalama puanı hesaplayan sihirli dokunuş
   double get averageRating => reviewCount == 0 ? 0.0 : totalStars / reviewCount;
 
+  // --- Factory: Firestore'dan gelen veriyi modele dönüştürür ---
   factory User.fromFirestore(DocumentSnapshot doc) {
-    Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+    final Map<String, dynamic> data = doc.data() as Map<String, dynamic>? ?? {};
+
     return User(
       id: doc.id,
       name: data['fullName'] ?? data['name'] ?? 'İsimsiz Kullanıcı',
@@ -47,13 +61,17 @@ class User {
       university: data['university'],
       department: data['department'],
       wallet: (data['wallet'] as num?)?.toDouble() ?? 0.0,
-      // Yeni alanlar yükleniyor
+      isDocUploaded: data['isDocUploaded'] ?? false,
+      docUrl: data['docUrl'],
       isVerified: data['isVerified'] ?? false,
       totalStars: (data['totalStars'] as num?)?.toDouble() ?? 0.0,
-      reviewCount: data['reviewCount'] ?? 0,
+      reviewCount: (data['reviewCount'] as num?)?.toInt() ?? 0,
+      transactionPin: data['transactionPin'], // Firestore'dan PIN'i alıyoruz
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
     );
   }
 
+  // --- Map: Modeli Firestore'a yazılacak formata getirir ---
   Map<String, dynamic> toMap() {
     return {
       'fullName': name,
@@ -63,9 +81,13 @@ class User {
       'university': university,
       'department': department,
       'wallet': wallet,
+      'isDocUploaded': isDocUploaded, 
+      'docUrl': docUrl,               
       'isVerified': isVerified,
       'totalStars': totalStars,
       'reviewCount': reviewCount,
+      'transactionPin': transactionPin, // Firestore'a PIN'i yazıyoruz
+      'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : FieldValue.serverTimestamp(),
     };
   }
 }

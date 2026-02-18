@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/job_provider.dart';
 import '../../../models/job.dart';
-import 'job_detail_page.dart';
+import '../jobs/job_detail_page.dart';
 
 class StudentHomePage extends StatefulWidget {
   const StudentHomePage({super.key});

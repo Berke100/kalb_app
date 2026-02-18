@@ -15,7 +15,8 @@ import 'providers/application_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/chat_provider.dart';
 import 'providers/user_location_provider.dart';
-import 'providers/notification_provider.dart'; // ✅ Yeni Eklendi
+import 'providers/notification_provider.dart';
+import 'providers/admin_provider.dart'; // ✅ Kağan'ın AdminProvider'ı eklendi
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -50,7 +51,10 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => ApplicationProvider()),
         ChangeNotifierProvider(create: (_) => WalletProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
-        ChangeNotifierProvider(create: (_) => NotificationProvider()), // ✅ Yeni Eklendi
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        // Not: AdminProvider'ı ChangeNotifier yaparsan buraya ekleyebilirsin. 
+        // Şu an düz class olduğu için Provider olarak ekliyoruz:
+        Provider(create: (_) => AdminProvider()), 
       ],
       child: const KalbApp(),
     ),
@@ -68,7 +72,6 @@ class KalbApp extends StatelessWidget {
           title: 'Kalb',
           debugShowCheckedModeBanner: false,
           
-          // ⚙️ Tema Modu: Sisteme Göre Otomatik Değişir
           themeMode: ThemeMode.system,
 
           // ☀️ AYDINLIK TEMA
@@ -131,7 +134,6 @@ class KalbApp extends StatelessWidget {
     );
   }
 
-  // 🎨 Ortak Buton Teması
   ElevatedButtonThemeData _elevatedButtonTheme({required bool isDark}) {
     return ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
@@ -145,7 +147,6 @@ class KalbApp extends StatelessWidget {
     );
   }
 
-  // 📝 Ortak Input Teması
   InputDecorationTheme _inputTheme({required bool isDark}) {
     return InputDecorationTheme(
       filled: true,

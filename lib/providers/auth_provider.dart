@@ -1,18 +1,22 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb; 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import '../core/enums/user_role.dart';
 import '../models/user.dart';
 
 class AuthProvider extends ChangeNotifier {
   final fb.FirebaseAuth _auth = fb.FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseStorage _storage = FirebaseStorage.instance;
 
   fb.User? _user; 
   User? _userModel; 
   UserRole? _role;
   String? _userName;
   bool _isLoading = true; 
+  bool _isUploading = false; 
   String? _error;
 
   AuthProvider() {
@@ -25,6 +29,7 @@ class AuthProvider extends ChangeNotifier {
   UserRole? get role => _role;
   String? get userName => _userName;
   bool get isLoading => _isLoading;
+  bool get isUploading => _isUploading;
   bool get isLoggedIn => _user != null;
   String? get error => _error;
   String? get userId => _user?.uid;
@@ -32,14 +37,12 @@ class AuthProvider extends ChangeNotifier {
   Future<void> _onAuthChanged(fb.User? user) async {
     _isLoading = true;
     notifyListeners();
-
     _user = user;
     if (user != null) {
       await fetchUserData();
     } else {
       _clearLocalData();
     }
-    
     _isLoading = false;
     notifyListeners();
   }
@@ -60,7 +63,6 @@ class AuthProvider extends ChangeNotifier {
         _userModel = User.fromFirestore(doc); 
         final data = doc.data()!;
         _userName = data['fullName'] ?? data['name'] ?? "Kullanıcı";
-        
         String? roleName = data['role'];
         _role = UserRole.values.firstWhere(
           (e) => e.name == roleName,
@@ -74,51 +76,109 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- 🌟 6. MADDE: PUANLAMA SİSTEMİ (LOGIC) ---
-  // Bu metod, hedef kullanıcının puanlarını atomik olarak günceller.
-  Future<void> submitRating(String targetUserId, double rating) async {
-    try {
-      final userDoc = _firestore.collection('users').doc(targetUserId);
+  // --- 🔒 GÜVENLİK (PIN SİSTEMİ) ---
 
-      await _firestore.runTransaction((transaction) async {
-        DocumentSnapshot snapshot = await transaction.get(userDoc);
-
-        if (!snapshot.exists) {
-          throw Exception("Kullanıcı bulunamadı!");
-        }
-
-        Map<String, dynamic> data = snapshot.data() as Map<String, dynamic>;
-        
-        // Mevcut değerleri al, yoksa default değerler kullan
-        double currentTotalStars = (data['totalStars'] as num?)?.toDouble() ?? 0.0;
-        int currentReviewCount = data['reviewCount'] ?? 0;
-
-        // Transaction ile güvenli güncelleme
-        transaction.update(userDoc, {
-          'totalStars': currentTotalStars + rating,
-          'reviewCount': currentReviewCount + 1,
-        });
-      });
-      
-      // Kendi verimizi de tazeleyelim (Eğer kendimize bakıyorsak veya global state için)
-      await fetchUserData(); 
-    } catch (e) {
-      debugPrint("Puanlama hatası: $e");
-      rethrow;
-    }
-  }
-
-  Future<bool> login({required String email, required String password}) async {
+  // Kullanıcının ilk kez İşlem PIN'i belirlemesini sağlar
+  Future<void> setTransactionPin(String pin) async {
+    if (_user == null) return;
     try {
       _isLoading = true;
       _error = null;
       notifyListeners();
 
-      await _auth.signInWithEmailAndPassword(
+      await _firestore.collection('users').doc(_user!.uid).update({
+        'transactionPin': pin, 
+      });
+
+      await fetchUserData(); // Modeli yerelde güncelle
+    } catch (e) {
+      _error = "PIN ayarlanırken bir hata oluştu.";
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // Girilen PIN'in doğru olup olmadığını kontrol eder
+  bool verifyPin(String enteredPin) {
+    return _userModel?.transactionPin == enteredPin;
+  }
+
+  // --- ⭐ PUANLAMA SİSTEMİ ---
+  Future<void> submitRating(String targetUserId, double rating) async {
+    try {
+      final userDoc = _firestore.collection('users').doc(targetUserId);
+      await _firestore.runTransaction((transaction) async {
+        DocumentSnapshot snapshot = await transaction.get(userDoc);
+        if (!snapshot.exists) throw Exception("Kullanıcı bulunamadı!");
+
+        Map<String, dynamic> data = snapshot.data() as Map<String, dynamic>;
+        double currentTotalStars = (data['totalStars'] as num?)?.toDouble() ?? 0.0;
+        int currentReviewCount = data['reviewCount'] ?? 0;
+
+        transaction.update(userDoc, {
+          'totalStars': currentTotalStars + rating,
+          'reviewCount': currentReviewCount + 1,
+        });
+      });
+      await fetchUserData(); 
+    } catch (e) {
+      _error = "Puan gönderilirken bir hata oluştu.";
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  // --- 📄 BELGE YÜKLEME (KYC) ---
+  Future<void> uploadVerificationDoc(File file) async {
+    if (_user == null) return;
+    try {
+      _isUploading = true;
+      _error = null;
+      notifyListeners();
+
+      final uid = _user!.uid;
+      final ref = _storage.ref().child('verifications/$uid/${DateTime.now().millisecondsSinceEpoch}');
+      await ref.putFile(file);
+      final downloadUrl = await ref.getDownloadURL();
+
+      await _firestore.collection('users').doc(uid).update({
+        'isDocUploaded': true,
+        'docUrl': downloadUrl,
+        'isVerified': false,
+      });
+
+      await _firestore.collection('pending_verifications').doc(uid).set({
+        'uid': uid,
+        'docUrl': downloadUrl,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      await fetchUserData(); 
+    } catch (e) {
+      _error = "Belge yüklenirken hata oluştu.";
+    } finally {
+      _isUploading = false;
+      notifyListeners();
+    }
+  }
+
+  // --- 🔑 GİRİŞ ---
+  Future<bool> login({required String email, required String password}) async {
+    try {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+      fb.UserCredential credential = await _auth.signInWithEmailAndPassword(
         email: email, 
         password: password
       ).timeout(const Duration(seconds: 15));
 
+      if (!credential.user!.emailVerified) {
+        _error = "Lütfen e-postanıza gelen onay linkine tıklayın.";
+        await _auth.signOut();
+        return false;
+      }
       await fetchUserData();
       return true;
     } on fb.FirebaseAuthException catch (e) {
@@ -130,40 +190,41 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  // --- 📝 KAYIT ---
   Future<bool> register({
     required String fullName,
     required String email,
     required String password,
     required UserRole role,
   }) async {
-    // --- 🛡️ KAĞAN'IN 1. MADDESİ İÇİN ÖN HAZIRLIK ---
-    // if (!email.endsWith('.edu.tr')) {
-    //   _error = "Sadece .edu.tr uzantılı üniversite e-postası ile kayıt olabilirsiniz.";
-    //   return false;
-    // }
-
+    if (!email.endsWith(".edu.tr")) {
+      _error = "Sadece .edu.tr uzantılı email ile kayıt olunabilir.";
+      notifyListeners();
+      return false;
+    }
     try {
       _isLoading = true;
       _error = null;
       notifyListeners();
-
       fb.UserCredential credential = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       ).timeout(const Duration(seconds: 20));
+
+      await credential.user!.sendEmailVerification();
 
       await _firestore.collection('users').doc(credential.user!.uid).set({
         'fullName': fullName,
         'email': email,
         'role': role.name,
         'wallet': 0.0,
-        'isVerified': false, // Varsayılan olarak onaysız başlar
+        'isVerified': false,
+        'isDocUploaded': false,
         'totalStars': 0.0,
         'reviewCount': 0,
         'createdAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-      await fetchUserData();
       return true;
     } on fb.FirebaseAuthException catch (e) {
       _error = _getFirebaseErrorMessage(e.code);
