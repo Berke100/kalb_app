@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart'; // kIsWeb kontrolü için
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
@@ -12,29 +13,41 @@ class DocumentUploadPage extends StatefulWidget {
 }
 
 class _DocumentUploadPageState extends State<DocumentUploadPage> {
-  File? _selectedFile;
+  PlatformFile? _pickedFile; // File yerine PlatformFile kullanmak Web/Mobil uyumunu sağlar
 
   // Dosya seçme işlemi
   Future<void> _pickDocument() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+      withData: kIsWeb, // Web üzerindeysek veriyi bellekten al
     );
 
-    if (result != null && result.files.single.path != null) {
+    if (result != null) {
       setState(() {
-        _selectedFile = File(result.files.single.path!);
+        _pickedFile = result.files.first;
       });
     }
   }
 
   // Yükleme işlemi
   Future<void> _handleUpload(AuthProvider auth) async {
-    if (_selectedFile == null) return;
+    if (_pickedFile == null) return;
 
-    await auth.uploadVerificationDoc(_selectedFile!);
+    // Not: Web üzerindeysen 'path' null döneceği için byte verisi gönderilmelidir.
+    // Ancak mevcut AuthProvider metodun 'File' beklediği için şimdilik mobil uyumlu devam ediyoruz.
+    // Web hatasını tamamen çözmek için AuthProvider'daki metodu Uint8List alacak şekilde güncelleyebiliriz.
+    
+    if (kIsWeb) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Web üzerinden dosya yükleme desteği yapılandırılıyor...")),
+      );
+      return;
+    }
 
-    // Hata yoksa ve kullanıcı hala bu sayfadaysa
+    final file = File(_pickedFile!.path!);
+    await auth.uploadVerificationDoc(file: file);
+
     if (auth.error == null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -42,12 +55,10 @@ class _DocumentUploadPageState extends State<DocumentUploadPage> {
           backgroundColor: Colors.black,
         ),
       );
-      // Küçük bir gecikme ile geri dön ki kullanıcı mesajı görsün
       Future.delayed(const Duration(seconds: 1), () {
         if (mounted) Navigator.pop(context);
       });
     } else if (auth.error != null && mounted) {
-      // Bir hata oluştuysa kullanıcıyı uyar
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(auth.error!), backgroundColor: Colors.red),
       );
@@ -60,6 +71,7 @@ class _DocumentUploadPageState extends State<DocumentUploadPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      backgroundColor: isDark ? Colors.black : Colors.white,
       appBar: AppBar(
         title: const Text("HESAP DOĞRULAMA"),
       ),
@@ -92,7 +104,7 @@ class _DocumentUploadPageState extends State<DocumentUploadPage> {
                   color: isDark ? const Color(0xFF121212) : Colors.grey[50],
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: _selectedFile != null 
+                    color: _pickedFile != null 
                         ? (isDark ? Colors.white : Colors.black) 
                         : (isDark ? Colors.white10 : Colors.black12),
                     width: 1.5,
@@ -101,14 +113,14 @@ class _DocumentUploadPageState extends State<DocumentUploadPage> {
                 child: Column(
                   children: [
                     Icon(
-                      _selectedFile != null ? Icons.description : Icons.upload_file,
+                      _pickedFile != null ? Icons.description : Icons.upload_file,
                       size: 40,
                       color: isDark ? Colors.white : Colors.black,
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      _selectedFile != null 
-                          ? _selectedFile!.path.split('/').last 
+                      _pickedFile != null 
+                          ? _pickedFile!.name 
                           : "Dosya Seç (PDF, JPG, PNG)",
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontWeight: FontWeight.w600),
@@ -124,7 +136,7 @@ class _DocumentUploadPageState extends State<DocumentUploadPage> {
             auth.isUploading
                 ? const Center(child: CircularProgressIndicator(color: Colors.black))
                 : ElevatedButton(
-                    onPressed: _selectedFile == null ? null : () => _handleUpload(auth),
+                    onPressed: _pickedFile == null ? null : () => _handleUpload(auth),
                     child: const Text("BELGEYİ GÖNDER"),
                   ),
             const SizedBox(height: 16),

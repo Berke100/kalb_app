@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; 
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'firebase_options.dart';
 
 // Sayfalar
 import 'ui/pages/common/splash_page.dart';
+import 'ui/pages/auth/login_page.dart';
+import 'ui/pages/main_screen.dart'; 
 
 // Providers
 import 'providers/auth_provider.dart';
@@ -16,7 +19,7 @@ import 'providers/wallet_provider.dart';
 import 'providers/chat_provider.dart';
 import 'providers/user_location_provider.dart';
 import 'providers/notification_provider.dart';
-import 'providers/admin_provider.dart'; // ✅ Kağan'ın AdminProvider'ı eklendi
+import 'providers/admin_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,12 +27,18 @@ Future<void> main() async {
   // 🌍 Türkçe tarih formatı desteği
   await initializeDateFormatting('tr_TR', null); 
 
-  // 🔥 Firebase ilklendirme
+  // 🔥 Firebase İlklendirme
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // 🔋 Sistem Arayüz Ayarları (StatusBar & NavigationBar)
+  // 🛠️ Firestore Web Yapılandırması (Kritik)
+  // Web üzerinde takılmayı önlemek için persistence kapatıldı.
+  FirebaseFirestore.instance.settings = const Settings(
+    persistenceEnabled: false, 
+  );
+
+  // 🔋 Sistem Arayüz Ayarları
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.dark,
@@ -52,9 +61,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => WalletProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
-        // Not: AdminProvider'ı ChangeNotifier yaparsan buraya ekleyebilirsin. 
-        // Şu an düz class olduğu için Provider olarak ekliyoruz:
-        Provider(create: (_) => AdminProvider()), 
+        ChangeNotifierProvider(create: (_) => AdminProvider()), 
       ],
       child: const KalbApp(),
     ),
@@ -71,66 +78,63 @@ class KalbApp extends StatelessWidget {
         return MaterialApp(
           title: 'Kalb',
           debugShowCheckedModeBanner: false,
-          
           themeMode: ThemeMode.system,
 
           // ☀️ AYDINLIK TEMA
-          theme: ThemeData(
-            useMaterial3: true,
-            fontFamily: 'Outfit',
-            scaffoldBackgroundColor: Colors.white,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: Colors.black,
-              primary: Colors.black,
-              surface: Colors.white,
-              brightness: Brightness.light,
-            ),
-            appBarTheme: const AppBarTheme(
-              backgroundColor: Colors.white,
-              elevation: 0,
-              centerTitle: true,
-              iconTheme: IconThemeData(color: Colors.black, size: 20),
-              titleTextStyle: TextStyle(
-                color: Colors.black, 
-                fontWeight: FontWeight.w900, 
-                fontSize: 13, 
-                letterSpacing: 1.5,
-              ),
-            ),
-            elevatedButtonTheme: _elevatedButtonTheme(isDark: false),
-            inputDecorationTheme: _inputTheme(isDark: false),
-          ),
+          theme: _buildTheme(isDark: false),
 
           // 🌙 KOYU TEMA (Kalb OLED Black)
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            fontFamily: 'Outfit',
-            scaffoldBackgroundColor: Colors.black,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: Colors.black,
-              primary: Colors.white,
-              surface: const Color(0xFF121212),
-              brightness: Brightness.dark,
-            ),
-            appBarTheme: const AppBarTheme(
-              backgroundColor: Colors.black,
-              elevation: 0,
-              centerTitle: true,
-              iconTheme: IconThemeData(color: Colors.white, size: 20),
-              titleTextStyle: TextStyle(
-                color: Colors.white, 
-                fontWeight: FontWeight.w900, 
-                fontSize: 13, 
-                letterSpacing: 1.5,
-              ),
-            ),
-            elevatedButtonTheme: _elevatedButtonTheme(isDark: true),
-            inputDecorationTheme: _inputTheme(isDark: true),
-          ),
+          darkTheme: _buildTheme(isDark: true),
           
-          home: const SplashPage(), 
+          home: _getHome(auth), 
         );
       },
+    );
+  }
+
+  // 🚦 OTOMATİK YÖNLENDİRME MANTIĞI (GÜNCELLENDİ)
+  Widget _getHome(AuthProvider auth) {
+    // 1. ÖNCELİK: Oturum var mı? Varsa bekleme yapma, içeri al.
+    // Bu sayede Firestore verileri gelene kadar boş ekranda takılı kalmazsın.
+    if (auth.isLoggedIn) {
+      return const MainScreen(); 
+    }
+    
+    // 2. ÖNCELİK: Eğer hala yükleme aşamasındaysa ve oturum yoksa Splash göster.
+    if (auth.isLoading) {
+      return const SplashPage(); 
+    }
+    
+    // 3. ÖNCELİK: Oturum yoksa Login ekranına yönlendir.
+    return const LoginPage(); 
+  }
+
+  // Tema yardımcı metodu
+  ThemeData _buildTheme({required bool isDark}) {
+    return ThemeData(
+      useMaterial3: true,
+      fontFamily: 'Outfit',
+      scaffoldBackgroundColor: isDark ? Colors.black : Colors.white,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: Colors.black,
+        primary: isDark ? Colors.white : Colors.black,
+        surface: isDark ? const Color(0xFF121212) : Colors.white,
+        brightness: isDark ? Brightness.dark : Brightness.light,
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: isDark ? Colors.black : Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        iconTheme: IconThemeData(color: isDark ? Colors.white : Colors.black, size: 20),
+        titleTextStyle: TextStyle(
+          color: isDark ? Colors.white : Colors.black, 
+          fontWeight: FontWeight.w900, 
+          fontSize: 13, 
+          letterSpacing: 1.5,
+        ),
+      ),
+      elevatedButtonTheme: _elevatedButtonTheme(isDark: isDark),
+      inputDecorationTheme: _inputTheme(isDark: isDark),
     );
   }
 
